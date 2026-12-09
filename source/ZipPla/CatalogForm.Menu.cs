@@ -580,37 +580,46 @@ namespace ZipPla
                 DataObject dataObj;
                 DragDropEffects effects;
                 GetSelectedDataObject(out dataObj, out effects, forClipboard: false);
+                // ZipPla CE: DoDragDrop などが例外を出しても、ドラッグ中の印と先読みを戻す（W13。以前は catch で握るだけで戻さず、
+                // カタログへのドロップを受け付けなくなり、書庫の先読みも止まったままになっていた）
                 if (dataObj != null)
                 {
                     dragOuting = true;
                     bool isNormalDrag = false;
-                    if (!(dataObj is DataObjectEx) && dataObj.GetDataPresent(DataFormats.FileDrop))
+                    try
                     {
-                        isNormalDrag = dataObj.GetData(DataFormats.FileDrop, false) is string[];
+                        if (!(dataObj is DataObjectEx) && dataObj.GetDataPresent(DataFormats.FileDrop))
+                        {
+                            isNormalDrag = dataObj.GetData(DataFormats.FileDrop, false) is string[];
+                        }
+                        if (isNormalDrag)
+                        {
+                            StopLookAheadProcess();
+                        }
+
+                        (sender as Control).DoDragDrop(dataObj, effects);
                     }
-                    if (isNormalDrag)
+                    finally
                     {
-                        StopLookAheadProcess();
+                        if (isNormalDrag)
+                        {
+                            PrepareLookAheadProcess();
+                        }
 
-                        // ドラッグは同期的なので不要
-                        //dragGuid = new Guid();
-                        //OpenedByExternalApplication_Dictionary[dragGuid] = files;
+                        dragOuting = false;
                     }
-
-                    (sender as Control).DoDragDrop(dataObj, effects);
-
-                    if (isNormalDrag)
-                    {
-                        PrepareLookAheadProcess();
-                    }
-
-                    dragOuting = false;
                 }
                 else
                 {
                     dragOuting = true;
-                    (sender as Control).DoDragDrop(new string[0], DragDropEffects.None);
-                    dragOuting = false;
+                    try
+                    {
+                        (sender as Control).DoDragDrop(new string[0], DragDropEffects.None);
+                    }
+                    finally
+                    {
+                        dragOuting = false;
+                    }
                 }
             }
             catch

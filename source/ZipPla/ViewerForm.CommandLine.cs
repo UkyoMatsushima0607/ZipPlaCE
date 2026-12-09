@@ -302,7 +302,9 @@ namespace ZipPla
                 try
                 {
                     shortcut.TargetPath = Application.ExecutablePath;
-                    shortcut.IconLocation = Application.ExecutablePath + ",1"; // ビルド後にソース同梱の dark.ico を埋め込む
+                    // ZipPla CE: exe のアイコンは 1 つだけなので 0 番を使う（W14）。元の作者はビルド後に dark.ico を 1 番として埋め込んでいたが、
+                    // CE のビルドにはその手順がなく、存在しない 1 番を指して既定のアイコンになっていた
+                    shortcut.IconLocation = Application.ExecutablePath + ",0";
                     shortcut.Arguments = GetCommandLineOption(info, minimize: false);
                     shortcut.Save();
 

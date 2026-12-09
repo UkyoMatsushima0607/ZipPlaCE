@@ -584,9 +584,11 @@ namespace ZipPla
             {
                 fileSize = -1;
             }
+            // ZipPla CE: 例外のときに catch で捨てられるよう、try の外に置く（TD-14。以前はデコードしてから using に入るまでの
+            // 例外（ヘッダの解析・キャッシュへの書き込みなど）で解放されず、ファイナライザまで GDI+ のメモリが残った）
+            Bitmap img = null;
             try
             {
-                Bitmap img;
                 GPSizeThumbnail.FocusCache focusCache = null; // キャッシュファイルの注目点の記録（P4）
                 if (thumbnailCache != null && ImageLoader.SupportsFullReading(zipPath, ffmpegExists: true))
                 {
@@ -602,6 +604,7 @@ namespace ZipPla
                     if (!cacheHit)
                     {
                         if (img != null) img.Dispose();
+                        img = null;
 #if PERFLOG
                         perfT = PerfTrace.Now();
 #endif
@@ -667,6 +670,7 @@ namespace ZipPla
             }
             catch
             {
+                img?.Dispose(); // using の中の例外では 2 回目になるが、Dispose は 2 回呼んでもよい
                 loadError = LoadResult.LoadError;
                 imageInfo = null;
                 if (backgroundWorker != null && backgroundWorker.CancellationPending) return null;
@@ -2021,6 +2025,40 @@ namespace ZipPla
                 string zipName = null;
                 var path = newPath;
                 var isDir = false;
+
+                // ZipPla CE: ファイル情報と履歴のページはロックの外で取る（TD-9）。以前は ZipPathArrayLocker の中で取っていて、
+                // 遅いドライブでは同じロックを待つ UI（描画）が止まった。例外のエラー表示もロックを出てから行う
+                // （AlertError は UI スレッドに Invoke するので、UI がこのロックを待っているとデッドロックになる）
+                DateTime createTime, lastAccessTime, lastWriteTime;
+                int? bookmarkPage = null;
+                Exception lockedError = null;
+                try
+                {
+                    isDir = Directory.Exists(newPath);
+                    FileSystemInfo info;
+                    if (isDir)
+                    {
+                        info = new DirectoryInfo(path);
+                    }
+                    else
+                    {
+                        info = new FileInfo(path);
+                    }
+                    createTime = Program.GetCreateTime(info);
+                    lastAccessTime = Program.GetLastAccessTime(info); // info.LastAccessTime;
+                    lastWriteTime = Program.GetLastWriteTime(info);// .LastWriteTime;
+
+                    if (reloadPage && LoadLastViewedPageFromHistory && File.Exists(Program.HistorySorPath))
+                    {
+                        bookmarkPage = VirtualFolder.GetPageFromBookmark(path, isDir, Program.HistorySorPath);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Program.AlertError(e);
+                    return;
+                }
+
                 lock (ZipPathArrayLocker)
                 {
                     if (CreatingZipPathArray) return;
@@ -2033,37 +2071,31 @@ namespace ZipPla
                             if (oldPath != null && oldPath != ZipPathArray[index]) return;
                             ZipPathArray[index] = path;
 
-                            isDir = Directory.Exists(newPath);
                             ZipNameArray[index] = zipName = getRelativePath(path, isDir);// name + Path.DirectorySeparatorChar;
 
-                            FileSystemInfo info;
-                            if (isDir)
-                            {
-                                info = new DirectoryInfo(path);
-                            }
-                            else
-                            {
-                                info = new FileInfo(path);
-                            }
-                            CreateTimeArray[index] = Program.GetCreateTime(info);
-                            LastAccessTimeArray[index] = Program.GetLastAccessTime(info); // info.LastAccessTime;
-                            ModifiedTimeArray[index] = Program.GetLastWriteTime(info);// .LastWriteTime;
+                            CreateTimeArray[index] = createTime;
+                            LastAccessTimeArray[index] = lastAccessTime;
+                            ModifiedTimeArray[index] = lastWriteTime;
                             FileCountArray[index] = -1;
                             ImageInfoArray[index] = null;// Size.Empty;
                             MovieInfoArray[index] = null;
 
-                            if (reloadPage && LoadLastViewedPageFromHistory && File.Exists(Program.HistorySorPath))
+                            if (bookmarkPage != null)
                             {
-                                ZipPageArray[index] = VirtualFolder.GetPageFromBookmark(path, isDir, Program.HistorySorPath);
+                                ZipPageArray[index] = bookmarkPage.Value;
                             }
 
                         }
-                        catch (Exception error)
+                        catch (Exception e)
                         {
-                            Program.AlertError(error);
-                            return;
+                            lockedError = e;
                         }
                     }
+                }
+                if (lockedError != null)
+                {
+                    Program.AlertError(lockedError);
+                    return;
                 }
                 if (enterIf)
                 {

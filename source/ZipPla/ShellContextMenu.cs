@@ -219,7 +219,15 @@ namespace Peter
                 {
                     throw new ShellContextMenuException("Failed to get the desktop shell folder");
                 }
-                _oDesktopFolder = (IShellFolder)Marshal.GetTypedObjectForIUnknown(pUnkownDesktopFolder, typeof(IShellFolder));
+                try
+                {
+                    _oDesktopFolder = (IShellFolder)Marshal.GetTypedObjectForIUnknown(pUnkownDesktopFolder, typeof(IShellFolder));
+                }
+                finally
+                {
+                    // ZipPla CE: RCW は自分で参照を 1 つ取るので、SHGetDesktopFolder が返した参照は返す（W12。メニューを出すたびに残っていた）
+                    Marshal.Release(pUnkownDesktopFolder);
+                }
             }
 
             return _oDesktopFolder;
@@ -270,7 +278,15 @@ namespace Peter
                 {
                     return null;
                 }
-                _oParentFolder = (IShellFolder)Marshal.GetTypedObjectForIUnknown(pUnknownParentFolder, typeof(IShellFolder));
+                try
+                {
+                    _oParentFolder = (IShellFolder)Marshal.GetTypedObjectForIUnknown(pUnknownParentFolder, typeof(IShellFolder));
+                }
+                finally
+                {
+                    // ZipPla CE: RCW は自分で参照を 1 つ取るので、BindToObject が返した参照は返す（W12）
+                    Marshal.Release(pUnknownParentFolder);
+                }
             }
 
             return _oParentFolder;
@@ -559,8 +575,9 @@ namespace Peter
                 Marshal.QueryInterface(iContextMenuPtr, ref IID_IContextMenu2, out iContextMenuPtr2);
                 Marshal.QueryInterface(iContextMenuPtr, ref IID_IContextMenu3, out iContextMenuPtr3);
 
-                _oContextMenu2 = (IContextMenu2)Marshal.GetTypedObjectForIUnknown(iContextMenuPtr2, typeof(IContextMenu2));
-                _oContextMenu3 = (IContextMenu3)Marshal.GetTypedObjectForIUnknown(iContextMenuPtr3, typeof(IContextMenu3));
+                // ZipPla CE: 対応していないハンドラでは 0 が返る。そのまま渡すと ArgumentNullException になっていた（W20）
+                if (iContextMenuPtr2 != IntPtr.Zero) _oContextMenu2 = (IContextMenu2)Marshal.GetTypedObjectForIUnknown(iContextMenuPtr2, typeof(IContextMenu2));
+                if (iContextMenuPtr3 != IntPtr.Zero) _oContextMenu3 = (IContextMenu3)Marshal.GetTypedObjectForIUnknown(iContextMenuPtr3, typeof(IContextMenu3));
 
                 uint nSelected = TrackPopupMenuEx(
                     pMenu,

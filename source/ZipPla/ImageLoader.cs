@@ -1162,9 +1162,12 @@ namespace ZipPla
                     {
                         using (var g = Graphics.FromImage(result))
                         {
-                            var font = SystemFonts.DefaultFont;
-                            var rioSize = g.MeasureString("Rio", font);
-                            DrawStringQuick(g, desiredSize, text, SystemFonts.DefaultFont, Color.Black, new PointF(rioSize.Width, rioSize.Height * 2));
+                            // ZipPla CE: SystemFonts.DefaultFont は呼ぶたびに新しい Font を作るので、1 つだけ取って捨てる（W19。以前は 2 つ作って捨てていなかった）
+                            using (var font = SystemFonts.DefaultFont)
+                            {
+                                var rioSize = g.MeasureString("Rio", font);
+                                DrawStringQuick(g, desiredSize, text, font, Color.Black, new PointF(rioSize.Width, rioSize.Height * 2));
+                            }
                         }
                         return result;
                     }
