@@ -903,6 +903,8 @@ namespace ZipPla
                 var usesDisplayedSlot = full && IsDisplayedPage(e.WorkNumber);
                 if (usesDisplayedSlot) DisplayedPageFullDecodeSemaphore.Wait();
                 else if (full) FullDecodeSemaphore.Wait();
+                holdsFullDecodeSlot = full;
+                lateFullDecodeSlotTaken = false;
                 try
                 {
                     if (bmwLoadEachPage.CancellationPending) return; // 枠を待っている間にキャンセルされた（Y9）
@@ -912,6 +914,8 @@ namespace ZipPla
                 {
                     if (usesDisplayedSlot) DisplayedPageFullDecodeSemaphore.Release();
                     else if (full) FullDecodeSemaphore.Release();
+                    if (lateFullDecodeSlotTaken) FullDecodeSemaphore.Release();
+                    holdsFullDecodeSlot = lateFullDecodeSlotTaken = false;
                 }
             }
         }
@@ -928,6 +932,26 @@ namespace ZipPla
         }
 
         private readonly System.Threading.SemaphoreSlim FullDecodeSemaphore = new System.Threading.SemaphoreSlim(FullDecodeConcurrency);
+
+        // このジョブ（スレッド）が原寸デコードの枠を持っているか、縮小デコードのつもりで始めて原寸になると分かってから枠を取ったか
+        [ThreadStatic] private static bool holdsFullDecodeSlot, lateFullDecodeSlotTaken;
+
+        /// <summary>
+        /// 縮小デコードのつもりで枠を取らずに始めたページが、原寸でデコードされると分かったら、デコードの前に原寸の枠を取る。
+        /// 縮小デコードは表示サイズの 2 倍以上で読める場合だけなので、表示が原寸の半分より大きいと（1200x1700 のページを高さ 540 で表示するなど）
+        /// 先読みのページがすべて原寸になり、枠の外で 4 本同時に原寸を読んで最大メモリが約 2 倍になっていた（b440017 から）。
+        /// デコーダ（libjpeg-turbo・WIC・libwebp）は、求める大きさが原寸の半分を超えると原寸で読む。境目は多めに見積もって枠を取る。
+        /// 書庫のロックの中でデコードする経路では待たない（枠を持つジョブがロックを待つので、待つとデッドロックになる。ロックの中は 1 本ずつなので並列にもならない）
+        /// </summary>
+        private void TakeFullDecodeSlotIfNotReduced(Size originalSize, Size minimumSize)
+        {
+            if (holdsFullDecodeSlot) return;
+            if (minimumSize.Width <= 0 || minimumSize.Height <= 0) return;
+            if ((long)minimumSize.Width * 2 <= originalSize.Width && (long)minimumSize.Height * 2 <= originalSize.Height) return;
+            if (System.Threading.Monitor.IsEntered(loaderLock)) return;
+            FullDecodeSemaphore.Wait();
+            holdsFullDecodeSlot = lateFullDecodeSlotTaken = true;
+        }
 
         // 表示中のページの原寸デコード用の枠（V23）。見開きの 2 ページを並列に読む
         private readonly System.Threading.SemaphoreSlim DisplayedPageFullDecodeSemaphore = new System.Threading.SemaphoreSlim(2);
@@ -1177,7 +1201,9 @@ namespace ZipPla
                             // 表示のときに原寸で読み直していた（順に読むとほぼ全ページを書庫から 2 回取り出して 2 回デコードし、表示が粗い→細かいと切り替わった）。
                             // 2 倍以上あれば原寸から縮小したものと見分けがつかないので、読み直さない（ルーペで原寸が要るときだけ読み直す）
                             var resized = GetResizedSize(originalSize);
-                            return new Size(resized.Width * 2, resized.Height * 2);
+                            var minimumSize = new Size(resized.Width * 2, resized.Height * 2);
+                            TakeFullDecodeSlotIfNotReduced(originalSize, minimumSize);
+                            return minimumSize;
                         }) : null;
                         BitmapEx img;
 #if PERFLOG

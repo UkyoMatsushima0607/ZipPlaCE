@@ -667,8 +667,10 @@ namespace ZipPla
             // 読み込みが終わって落ち着いたあとのワーキングセットが 1 本のときの 1.5〜2 倍になった。
             // 読み込みが 0.5 秒途切れたら（まとめて読んだ 8 ページ以上のとき。それ未満でも 1.5 秒途切れたら）GC を 1 回走らせて返す。
             // UI スレッドを止めないように、ブロックしない（バックグラウンドの）フル GC にする（V31。以前は 8 ページ未満だと走らず WS が下がらなかった）
+            // 読み込みが続いている間も 16 ページごとに走らせる。先読みのページを原寸でデコードすると（縮小デコードは表示サイズの 2 倍以上で読める場合だけ）、
+            // 64 ページを読み終えるまでデコードの一時的なメモリが残り、1200x1700 の JPEG の書庫で最大ワーキングセットが約 210MB → 約 160MB
             var sinceLoad = unchecked(now - lastPageLoadedTick);
-            if (loadedPagesSinceGc > 0 && sinceLoad > (loadedPagesSinceGc >= 8 ? 500 : 1500))
+            if (loadedPagesSinceGc >= 16 || loadedPagesSinceGc > 0 && sinceLoad > (loadedPagesSinceGc >= 8 ? 500 : 1500))
             {
                 loadedPagesSinceGc = 0;
                 GC.Collect(2, GCCollectionMode.Forced, blocking: false);
