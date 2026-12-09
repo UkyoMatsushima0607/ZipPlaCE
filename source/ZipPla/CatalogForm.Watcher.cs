@@ -213,6 +213,9 @@ namespace ZipPla
                     var sizes = ZipSizeArray;
                     if (modified == null || sizes == null || idx >= modified.Length || idx >= sizes.Length) return false;
                     if (modified[idx] != info.LastWriteTime || sizes[idx] != info.Length) return false;
+                    // 読み込みに失敗した項目は読み直す（他のアプリが開いていて読めなかったファイルが、日時も大きさも変えずに閉じられたとき）
+                    var results = LoadResultArray;
+                    if (results != null && idx < results.Length && (results[idx] == LoadResult.LoadError || results[idx] == LoadResult.FileNotFound)) return false;
                     applyLastAccessTime(idx, info.LastAccessTime);
                 }
                 return true;

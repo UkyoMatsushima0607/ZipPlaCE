@@ -725,6 +725,9 @@ namespace ZipPla
                 var lra = LoadResultArray;
                 if (zpa == null || lra == null || dataIndex < 0 || dataIndex >= zpa.Length || dataIndex >= lra.Length) return;
                 if (zpa[dataIndex] != path) return;
+                // ZipPla CE: サムネイルを作らない設定（ヘッダーだけ）の結果 NotYet で、ヘッダーのジョブが書いた LoadError などを上書きしない。
+                // 壊れた書庫のエラーのアイコンと「開けない」の判定が、どちらのジョブが先に終わるかで消えていた（applyHeaderResult と同じ規則）
+                if (result == LoadResult.NotYet && lra[dataIndex] != LoadResult.NotYet) return;
                 lra[dataIndex] = result;
             }
         }

@@ -661,14 +661,31 @@ namespace ZipPla
                         fileSystemWatcher.NotifyFilter = NotifyFilters.DirectoryName;
                         fileSystemWatcher.IncludeSubdirectories = false;
                         fileSystemWatcher.SynchronizingObject = ownerForm;
-                        fileSystemWatcher.Created += (sender, e) =>
+                        // ZipPla CE: 作られた・名前が変わったフォルダが表示しないもの（隠しフォルダなど）のこともあるので、調べ直して覚える。
+                        // 以前は Created で無条件に「ある」にしていて、Deleted が来るまでボタンが有効のまま、押すと中身のないメニューが出た
+                        FileSystemEventHandler recheck = (sender, e) =>
                         {
-                            if (separatorHasDirectory.ContainsKey(separatorButton)) separatorHasDirectory[separatorButton] = true;
-                            if (!separatorButton.Enabled && Enabled)
+                            bool has;
+                            try { has = localHasAnyDirectory((sender as FileSystemWatcher).Path); }
+                            catch
+                            {
+                                separatorHasDirectory.Remove(separatorButton); // 調べられなければ、毎回調べる動作に戻す
+                                has = true;
+                            }
+                            if (separatorHasDirectory.ContainsKey(separatorButton)) separatorHasDirectory[separatorButton] = has;
+                            if (has && !separatorButton.Enabled && Enabled)
                             {
                                 separatorButton.Enabled = true;
                             }
+                            else if (!has && separatorButton.Enabled)
+                            {
+                                separatorButton.Enabled = false; // 名前を変えて表示しないフォルダになった（Deleted と同じ扱い）
+                            }
                         };
+                        fileSystemWatcher.Created += recheck;
+                        fileSystemWatcher.Renamed += (sender, e) => recheck(sender, e);
+                        // 通知のあふれ・ネットワークの切断のあとは覚えている値を信用しない（毎回調べる動作に戻す）
+                        fileSystemWatcher.Error += (sender, e) => separatorHasDirectory.Remove(separatorButton);
                         fileSystemWatcher.Deleted += (sender, e) =>
                         {
                             if (separatorButton.Enabled)

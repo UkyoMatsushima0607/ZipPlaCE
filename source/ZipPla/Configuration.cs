@@ -274,6 +274,9 @@ namespace Common
                             }
                             catch (PlatformNotSupportedException) { }
                             catch (UnauthorizedAccessException) { }
+                            // ZipPla CE: .NET Framework の File.Replace は、対応していない場所のエラーもほぼ IOException で投げる
+                            // （PlatformNotSupportedException は今の Windows では出ない）。共有違反（他のプロセスが開いている。呼び出し側がやり直す）以外は従来の方法で書く
+                            catch (IOException e) when ((e.HResult & 0xFFFF) != 32 && (e.HResult & 0xFFFF) != 33) { }
                             finally
                             {
                                 if (!replaced)
