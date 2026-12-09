@@ -663,7 +663,7 @@ namespace ZipPla
                             return;
                         }
 
-                        if (dirPath != Program.HistorySorPath) filePages = folderPages = null;
+                        if (!string.Equals(dirPath, Program.HistorySorPath, StringComparison.OrdinalIgnoreCase)) filePages = folderPages = null; // ZipPla CE: 大文字小文字を区別していた
 
                         // ファイルが存在しない場合に FileInfo.Attribute がフルビット(-1)を返し、
                         // システムファイルのビットが立っていればそのファイルをスキップする動作のため
@@ -1095,7 +1095,16 @@ namespace ZipPla
                         }
                     }
 
-                    VirtualFolder.GetPageFromBookmark(out filePages, out folderPages, filePaths, folderPaths, Program.HistorySorPath);
+                    try
+                    {
+                        VirtualFolder.GetPageFromBookmark(out filePages, out folderPages, filePaths, folderPaths, Program.HistorySorPath);
+                    }
+                    catch
+                    {
+                        // ZipPla CE: 履歴が読めなくても一覧は作る（以前は例外が一覧の作成の外まで出て、アドレスバーが無効のまま残った）
+                        filePages = null;
+                        folderPages = null;
+                    }
                 }
 
                 CatalogItemArrays items;

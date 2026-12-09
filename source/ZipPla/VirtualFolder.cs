@@ -218,8 +218,10 @@ namespace ZipPla
             var folderPathList = new List<string>();
             var folderPageList = new List<int>();
 
-            if (!File.Exists(bmkPath)) throw new FileNotFoundException(null, bmkPath);
-            using (var r = new StreamReader(bmkPath))
+            // ZipPla CE: ほかのプロセス（カタログとビューア）が書き換えていても読めるように共有を広げる。書き込みは一時ファイルからの置き換えなので、
+            // 途中まで書かれた内容は見えない（以前は書き込み中に開くと共有違反になり、カタログの一覧の作成が止まっていた）。
+            // ないときは FileStream が FileNotFoundException を投げる（存在確認の問い合わせを 1 回減らす）
+            using (var r = new StreamReader(new FileStream(bmkPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, FileOptions.SequentialScan)))
             {
                 string path = null;
                 int page = -1;
@@ -328,7 +330,41 @@ namespace ZipPla
             return false;
         }
 
+        /// <summary>
+        /// ZipPla CE: .sor の読み直し・書き換え・書き込みを、プロセス間のミューテックスで直列にする。
+        /// カタログとビューアが同時に履歴に足すと、片方が読んでから書くまでの間のもう片方の追加を古い内容で上書きしていた
+        /// </summary>
         private static void AddDeleteBookmarkData(string bmkPath, IReadOnlyList<string> paths, IReadOnlyList<int> pages, int limitOfItemsCount, out bool trimmed, bool deleteLostPath,
+            bool deleteOrReplace, IReadOnlyList<string> replacePaths, out int firstMatchedPage)
+        {
+            using (var interProcess = new Mutex(false, GetSorMutexName(bmkPath)))
+            {
+                var owns = false;
+                try
+                {
+                    try { owns = interProcess.WaitOne(5000); } catch (AbandonedMutexException) { owns = true; }
+                    AddDeleteBookmarkDataCore(bmkPath, paths, pages, limitOfItemsCount, out trimmed, deleteLostPath, deleteOrReplace, replacePaths, out firstMatchedPage);
+                }
+                finally
+                {
+                    if (owns) interProcess.ReleaseMutex();
+                }
+            }
+        }
+
+        private static string GetSorMutexName(string bmkPath)
+        {
+            unchecked
+            {
+                var hash = 2166136261u; // FNV-1a（string.GetHashCode はプロセスによって変わりうるので使わない）
+                string full;
+                try { full = Path.GetFullPath(bmkPath); } catch { full = bmkPath; }
+                foreach (var c in full.ToUpperInvariant()) hash = (hash ^ c) * 16777619u;
+                return "ZipPlaCE.SorSave." + hash.ToString("x8");
+            }
+        }
+
+        private static void AddDeleteBookmarkDataCore(string bmkPath, IReadOnlyList<string> paths, IReadOnlyList<int> pages, int limitOfItemsCount, out bool trimmed, bool deleteLostPath,
             bool deleteOrReplace, IReadOnlyList<string> replacePaths, out int firstMatchedPage)
         {
             var edited = false;
@@ -625,7 +661,9 @@ namespace ZipPla
         {
             var fileCount = filePaths == null ? 0 : filePaths.Length;
             var folderCount = folderPaths == null ? 0 : folderPaths.Length;
-            using (var w = new StreamWriter(bmkPath, append: false))
+            // ZipPla CE: 一時ファイルに書いてから置き換える（読む側に書きかけの内容を見せず、途中で止まっても元の内容が残る）
+            var temp = bmkPath + ".tmp";
+            using (var w = new StreamWriter(new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 65536)))
             {
                 for (var i = 0; i < fileCount; i++)
                 {
@@ -639,6 +677,31 @@ namespace ZipPla
                     w.WriteLine($"Path={folderPaths[i]}{Path.DirectorySeparatorChar}");
                     if (folderPages != null && folderPages[i] >= 0) w.WriteLine($"Page={folderPages[i]}");
                 }
+            }
+            try
+            {
+                if (File.Exists(bmkPath))
+                {
+                    try
+                    {
+                        File.Replace(temp, bmkPath, null, ignoreMetadataErrors: true);
+                        return;
+                    }
+                    catch (PlatformNotSupportedException) { }
+                    catch (UnauthorizedAccessException) { }
+                    catch (IOException) { }
+                    // 置き換えに対応していない場所などは、従来どおり上書きする
+                    File.Copy(temp, bmkPath, overwrite: true);
+                }
+                else
+                {
+                    File.Move(temp, bmkPath);
+                    return;
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             }
         }
     }

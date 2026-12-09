@@ -368,9 +368,19 @@ namespace ZipPla
                 {
                     if (Configuration.ConfigFileExists())
                     {
-                        if (BookmarkConfigModifiedDateTime < Configuration.GetLastWriteTimeWithoutFileCheckWithException())
+                        var modified = Configuration.GetLastWriteTimeWithoutFileCheckWithException();
+                        if (BookmarkConfigModifiedDateTime < modified)
                         {
-                            loadBookmarkFromConfig(reload: true);
+                            string section = null;
+                            try { section = Configuration.GetSectionText(typeof(ColoredBookmarkConfig)); } catch { }
+                            if (section != null && section == BookmarkConfigSectionText)
+                            {
+                                BookmarkConfigModifiedDateTime = modified; // ブックマークの節は変わっていない
+                            }
+                            else
+                            {
+                                loadBookmarkFromConfig(reload: true);
+                            }
                         }
                     }
                 }
@@ -618,8 +628,8 @@ namespace ZipPla
                                 {
                                     GPSizeThumbnail.ExitedEditing(path);
                                 }
-                                if (now_ == null) GPSizeThumbnail.Editing(path);
-                                else
+                                // ZipPla CE: 以前は失敗したときに GPSizeThumbnail.Editing を呼んで結果を捨てていた（小文字化と最終アクセス日時の問い合わせだけが残る）
+                                if (now_ != null)
                                 {
                                     var now = (DateTime)now_;
                                     try
