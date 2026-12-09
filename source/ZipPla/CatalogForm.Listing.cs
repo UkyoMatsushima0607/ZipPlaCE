@@ -670,14 +670,25 @@ namespace ZipPla
                         // 存在しないファイルをスキップする処理を行わなくても「たまたま」ほとんどの場合に問題は起こらないが、
                         // それに頼るのは明らかに不適切な上、FileInfo.Atrribute はフォルダの属性も取得するため
                         // ファイルが存在しないが同名のフォルダが存在する状況では明確に動作不良を起こすため明示的なスキップ処理は必要
+                        // ZipPla CE: 以前は File.Exists / Directory.Exists で確かめたあと、FileInfoEx / DirectoryInfo を作って属性を読むときにもう一度問い合わせていた。
+                        // Exists を読んだ FileInfo は属性・日時・サイズをまとめて覚えているので、1 項目につき 1 回の問い合わせで済む。
+                        // 書庫の中を指すパス（"x.zip/entry"）は、従来の File.Exists と同じく除く（Windows では / も区切りとして解釈され、存在しない扱いだった）
                         var newFiles = new List<string>(filePaths.Length);
                         var newFilePages = filePages == null ? null : new List<int>(filePages.Length);
+                        var newFileInfos = new List<FileSystemInfo>(filePaths.Length);
                         for (var i = 0; i < filePaths.Length; i++)
                         {
-                            if (File.Exists(filePaths[i]))
+                            var path = filePaths[i];
+                            if (string.IsNullOrEmpty(path) || path.IndexOf(Path.AltDirectorySeparatorChar) >= 0) continue;
+                            FileInfoEx info;
+                            try { info = new FileInfoEx(path); if (!info.Exists) continue; }
+                            catch { continue; }
+                            newFiles.Add(path);
+                            newFileInfos.Add(info);
+                            if (newFilePages != null) newFilePages.Add(filePages[i]);
+                            if ((i & 15) == 15 && bwMakePreviewPrepare.CancellationPending)
                             {
-                                newFiles.Add(filePaths[i]);
-                                if (newFilePages != null) newFilePages.Add(filePages[i]);
+                                return;
                             }
                         }
                         if (newFiles.Count < filePaths.Length)
@@ -685,17 +696,27 @@ namespace ZipPla
                             filePaths = newFiles.ToArray();
                             filePages = newFilePages?.ToArray();
                         }
+                        fileInfos = newFileInfos.ToArray();
                         newFiles = null;
                         newFilePages = null;
+                        newFileInfos = null;
 
                         var newFolders = new List<string>(folderPaths.Length);
                         var newFolderPages = folderPages == null ? null : new List<int>(folderPages.Length);
+                        var newDirInfos = new List<DirectoryInfo>(folderPaths.Length);
                         for (var i = 0; i < folderPaths.Length; i++)
                         {
-                            if (Directory.Exists(folderPaths[i]))
+                            var path = folderPaths[i];
+                            if (string.IsNullOrEmpty(path)) continue;
+                            DirectoryInfo info;
+                            try { info = new DirectoryInfo(path); if (!info.Exists) continue; }
+                            catch { continue; }
+                            newFolders.Add(path);
+                            newDirInfos.Add(info);
+                            if (newFolderPages != null) newFolderPages.Add(folderPages[i]);
+                            if ((i & 15) == 15 && bwMakePreviewPrepare.CancellationPending)
                             {
-                                newFolders.Add(folderPaths[i]);
-                                if (newFolderPages != null) newFolderPages.Add(folderPages[i]);
+                                return;
                             }
                         }
                         if (newFolders.Count < folderPaths.Length)
@@ -703,30 +724,13 @@ namespace ZipPla
                             folderPaths = newFolders.ToArray();
                             folderPages = newFolderPages?.ToArray();
                         }
+                        dirInfos = newDirInfos.ToArray();
                         newFolders = null;
                         newFolderPages = null;
-
+                        newDirInfos = null;
 
                         filePathsLength = filePaths.Length;
                         folderPathsLength = folderPaths.Length;
-                        fileInfos = new FileSystemInfo[filePathsLength];
-                        for (var i = 0; i < filePathsLength; i++)
-                        {
-                            fileInfos[i] = new FileInfoEx(filePaths[i]);
-                            if ((i & 15) == 15 && bwMakePreviewPrepare.CancellationPending)
-                            {
-                                return;
-                            }
-                        }
-                        dirInfos = new DirectoryInfo[folderPathsLength];
-                        for (var i = 0; i < folderPathsLength; i++)
-                        {
-                            dirInfos[i] = new DirectoryInfo(folderPaths[i]);
-                            if ((i & 15) == 15 && bwMakePreviewPrepare.CancellationPending)
-                            {
-                                return;
-                            }
-                        }
 
                         if (bwMakePreviewPrepare.CancellationPending)
                         {
