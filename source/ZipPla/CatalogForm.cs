@@ -1562,7 +1562,10 @@ namespace ZipPla
             bmwMakePreview.ThreadCount = Math.Max(1, Environment.ProcessorCount / 2);
             // ジョブ番号は 2*i がヘッダ取得、2*i+1 がサムネイル生成。サムネイルは ThumbViewerItem.LoadAsync が
             // 表示中のアイテムだけ読み込むので、奇数番のジョブはスレッドを起動せず完了扱いにする（A1）。
-            bmwMakePreview.WorkSkipper = workNumber => (workNumber & 1) == 1;
+            // 見えていない項目のヘッダ取得（K33 で後回しにするもの）も、ワーカーへ渡さずにここで後回しにする（K38）。
+            // 以前はジョブごとにスレッドプールと UI スレッドを往復していて、3 万件のフォルダでは往復だけで CPU を 1 秒近く使っていた
+            bmwMakePreview.WorkSkipper = workNumber => (workNumber & 1) == 1 || isDeferrableHeaderJob(workNumber);
+            bmwMakePreview.WorkSkipped = workNumber => { if ((workNumber & 1) == 0) deferHeaderJob(workNumber); };
             Program.SetPriority(ProcessPriorityClass.Normal);
             // ビューア用の待機プロセスは、カタログの表示が終わってから起動する（起動中に 2 つのプロセスが同時に JIT して CPU を取り合うのを避ける）。
             // それまでに必要になった場合は CheckAndRecoverWaitingProcess が起動する。

@@ -219,10 +219,17 @@ namespace GenerarClasses
         public Func<int, bool> WorkSkipper { get; set; }
         private Func<int, bool> activeWorkSkipper;
 
+        /// <summary>
+        /// WorkSkipper で実際に飛ばしたジョブごとに呼ばれます（UI スレッド）。
+        /// WorkSkipper は開始時の確認でも呼ばれるので、飛ばしたときだけ行う処理（後回しの記録など）はこちらに書きます。
+        /// </summary>
+        public Action<int> WorkSkipped { get; set; }
+
         private bool IsStartedOrSkipped(int workNumber)
         {
             if (WorksStarted[workNumber]) return true;
             if (activeWorkSkipper == null || !activeWorkSkipper(workNumber)) return false;
+            WorkSkipped?.Invoke(workNumber);
             WorksStarted[workNumber] = true;
             ResultArgs[workNumber] = new EachRunWorkerCompletedEventArgs(null, null, false, workNumber, ++CompletedWorksCount, WorkSetGuid);
             return true;

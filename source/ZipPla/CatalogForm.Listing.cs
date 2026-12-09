@@ -1448,6 +1448,35 @@ namespace ZipPla
             pendingVolatileSort = null;
         }
 
+        /// <summary>
+        /// ヘッダ取得のジョブ（番号 2*i）を、始める前に後回しにできるか（K38。UI スレッドで呼ぶ）。
+        /// 条件は bmwMakePreview_DoWork の後回しと同じ。見えている項目・書庫や動画の中の項目・全部要るときは後回しにしない
+        /// </summary>
+        private bool isDeferrableHeaderJob(int workNumber)
+        {
+            if ((workNumber & 1) == 1 || headerWantAll) return false;
+            var shown = headerShownSet;
+            if (shown == null) return false;
+            var index2 = workNumber / 2;
+            var zpa = ZipPathArray;
+            if (zpa == null || index2 >= zpa.Length) return false;
+            var zipPath = zpa[index2];
+            if (zipPath == null || zipPath.IndexOf(Path.AltDirectorySeparatorChar) >= 0 || shown.Contains(index2)) return false;
+            lock (headerDeferLock) return headerDeferGuid == loadingGuid;
+        }
+
+        /// <summary>isDeferrableHeaderJob で飛ばしたジョブの項目を、後回しの一覧に入れる（UI スレッドで呼ぶ）</summary>
+        private void deferHeaderJob(int workNumber)
+        {
+            var index2 = workNumber / 2;
+            var zpa = ZipPathArray;
+            if (zpa == null || index2 >= zpa.Length || zpa[index2] == null) return;
+            lock (headerDeferLock)
+            {
+                if (headerDeferGuid == loadingGuid) headerDeferred.Add(zpa[index2]);
+            }
+        }
+
         /// <summary>後回しにしていたら、その項目のヘッダを取る（UI スレッドで呼ぶ。描画中に呼んでよい）</summary>
         private void requestDeferredHeader(int dataIndex)
         {
