@@ -89,6 +89,9 @@ namespace ZipPla
         private readonly Control baseControl;
         private string text;
         private readonly List<Button> buttonList = new List<Button>();
+        // ZipPla CE: 区切りのボタンのフォルダにサブフォルダがあるか。ボタンを作るときに 1 回調べ、ボタンごとのフォルダ監視で更新する。
+        // 以前は一覧の作成が終わって Enabled に戻すたびに、祖先のフォルダをすべて列挙し直していた（ネットワークドライブでは往復が深さの分）
+        private readonly Dictionary<Button, bool> separatorHasDirectory = new Dictionary<Button, bool>();
         
         private readonly HashSet<System.Windows.Forms.ContextMenuStrip> visibleContextMenuStripSet = new HashSet<System.Windows.Forms.ContextMenuStrip>();
         public System.Windows.Forms.ContextMenuStrip[] VisibleContextMenuStripSet { get { return visibleContextMenuStripSet.ToArray(); } }
@@ -203,8 +206,15 @@ namespace ZipPla
                 {
                     try
                     {
-                        var path = getSeparatorButtonPath(button as PushButton);
-                        button.Enabled = localHasAnyDirectory(path);
+                        if (separatorHasDirectory.TryGetValue(button, out var hasDirectory))
+                        {
+                            button.Enabled = hasDirectory;
+                        }
+                        else
+                        {
+                            var path = getSeparatorButtonPath(button as PushButton);
+                            button.Enabled = localHasAnyDirectory(path);
+                        }
                     }
                     catch { }
                 }
@@ -641,7 +651,8 @@ namespace ZipPla
                     var fileSystemWatcher = new FileSystemWatcher();
                     try
                     {
-                        if (!localHasAnyDirectory(path))
+                        var hasDirectory = localHasAnyDirectory(path);
+                        if (!hasDirectory)
                         {
                             separatorButton.Enabled = false;
                         }
@@ -652,6 +663,7 @@ namespace ZipPla
                         fileSystemWatcher.SynchronizingObject = ownerForm;
                         fileSystemWatcher.Created += (sender, e) =>
                         {
+                            if (separatorHasDirectory.ContainsKey(separatorButton)) separatorHasDirectory[separatorButton] = true;
                             if (!separatorButton.Enabled && Enabled)
                             {
                                 separatorButton.Enabled = true;
@@ -672,11 +684,19 @@ namespace ZipPla
                                     separatorButton.Enabled = false;
                                 }
                             }
+                            // 無効のあいだ（一覧の作成中など）に消えた場合も、覚えている状態は調べ直す
+                            if (separatorHasDirectory.ContainsKey(separatorButton))
+                            {
+                                try { separatorHasDirectory[separatorButton] = localHasAnyDirectory((sender as FileSystemWatcher).Path); }
+                                catch { separatorHasDirectory.Remove(separatorButton); }
+                            }
                         };
                         fileSystemWatcher.EnableRaisingEvents = true;
+                        separatorHasDirectory[separatorButton] = hasDirectory; // 監視が始まってから覚える（監視できない場所は従来どおり毎回調べる）
 
                         separatorButton.Disposed += (sender, e) =>
                         {
+                            separatorHasDirectory.Remove(separatorButton);
                             if (fileSystemWatcher != null)
                             {
                                 fileSystemWatcher.EnableRaisingEvents = false;

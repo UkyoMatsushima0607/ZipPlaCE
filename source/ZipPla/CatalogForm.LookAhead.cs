@@ -641,32 +641,7 @@ namespace ZipPla
                                                 if (ZipPathArray != null)
                                                 {
                                                     var index = Array.IndexOf(ZipPathArray, path);
-                                                    if (index >= 0)
-                                                    {
-                                                        LastAccessTimeArray[index] = now;
-                                                        var cul = Message.CurrentLanguage;
-                                                        var ds = tvCatalog.DataIndexToShowIndex;
-                                                        if (ds != null && ds.Length > index)
-                                                        {
-                                                            var showIndex = ds[index];
-                                                            if (showIndex >= 0)
-                                                            {
-                                                                setFileListText(showIndex, tbcAccessTime, getShortTimeString(now, cul));
-
-                                                                if (sortMode == SortMode.AccessedInAsc || sortMode == SortMode.AccessedInDesc)
-                                                                {
-                                                                    var s2d = tvCatalog.ShowIndexToDataIndex;
-                                                                    var sign = sortMode == SortMode.AccessedInAsc ? 1 : -1;
-                                                                    if (showIndex > 0 && showIndex - 1 < s2d.Length && sign * DateTime.Compare(LastAccessTimeArray[s2d[showIndex - 1]], now) > 0 ||
-                                                                    showIndex + 1 < s2d.Length && sign * DateTime.Compare(now, LastAccessTimeArray[s2d[showIndex + 1]]) > 0)
-                                                                    {
-                                                                        tbcAccessTime.HeaderCell.SortGlyphDirection = SortOrder.None;
-                                                                        cbSortBy.SelectedIndex = -1;
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                    if (index >= 0) applyLastAccessTime(index, now);
                                                 }
                                             }
 
