@@ -196,6 +196,21 @@ namespace ZipPla
             return result;
         }
 
+        // Susie プラグインは同時に 1 つずつ呼ぶ（W3）。プラグインがスレッド安全とは限らないが、カタログはサムネイルを並列に作る（A4）。
+        // ビューアは CanDecodeInParallel で Susie の形式を書庫のロックの中で読むので、もともと直列だった
+        private static readonly object susieLock = new object();
+
+        private static System.Drawing.Bitmap GetPictureBySusie(string spiPath, string filePath, byte[] buf)
+        {
+            lock (susieLock)
+            {
+                using (var susie = new garu.Util.Susie(spiPath))
+                {
+                    return susie.GetPicture(filePath, buf);
+                }
+            }
+        }
+
         private static ConcurrentDictionary<string, string> GetSusieSupports(bool allowUntested, bool searchInstallationFolder)
         {
             try
@@ -854,9 +869,11 @@ namespace ZipPla
                         if (susieSupportsExtensionWithoutPeriodInLowerCaseToSpiName.TryGetValue(withoutPeriod, out spiPath))
                         {
                             needToRefresh = true;
-                            using (var susie = new garu.Util.Susie(spiPath))
                             {
-                                var result = susie.GetPicture(filePath);
+                                byte[] buf;
+                                try { buf = File.ReadAllBytes(filePath); }
+                                catch { buf = null; } // 以前の Susie.GetPicture(file) と同じく、読めなければプラグインで読めなかった扱い
+                                var result = buf != null ? GetPictureBySusie(spiPath, filePath, buf) : null;
                                 if (result != null)
                                 {
                                     imageInfo = GetImageInfo(result);
@@ -959,10 +976,9 @@ namespace ZipPla
                         string spiPath;
                         if (susieSupportsExtensionWithoutPeriodInLowerCaseToSpiName.TryGetValue(withoutPeriod, out spiPath))
                         {
-                            using (var susie = new garu.Util.Susie(spiPath))
                             {
                                 var buf = ReadImageBytes(stream, streamLength);
-                                var result = susie.GetPicture(filePathForGetFileType, buf);
+                                var result = GetPictureBySusie(spiPath, filePathForGetFileType, buf);
                                 if (result != null)
                                 {
                                     imageInfo = GetImageInfo(result);
