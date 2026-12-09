@@ -239,10 +239,17 @@ namespace ZipPla
 
 
                             var next = currentIndex + 1;
-                            fcTLChunk nextFctl;
-                            if (next < frameCount && !IsIndependentFrame(nextFctl = fcTLChunks[next]))
+                            var disposeOp = fctl.DisposeOp;
+                            if (NeedsCanvasBefore(next) && disposeOp == DisposeOps.APNGDisposeOpPrevious && currentIndex > 0 && preBitmap != null)
                             {
-                                var disposeOp = fctl.DisposeOp;
+                                // dispose_op が PREVIOUS なら、このフレームの前のキャンバス（前のフレームが用意した preBitmap）をそのまま次へ渡す（W17。
+                                // 以前は BACKGROUND と同じく白紙にしていた）。1 枚目の PREVIOUS は仕様どおり BACKGROUND として扱う
+                            }
+                            else if (NeedsCanvasBefore(next))
+                            {
+                                var nextFctl = fcTLChunks[next];
+                                preBitmap?.Dispose();
+                                preBitmap = null;
                                 if (disposeOp == DisposeOps.APNGDisposeOpNone)
                                 {
                                     preBitmap = ImageLoader.CreateNewBitmap(raw, removeAlpha: false);
@@ -250,7 +257,7 @@ namespace ZipPla
                                 else
                                 {
                                     preBitmap = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-                                    if (NeedInitialize(nextFctl))
+                                    if (NeedsCanvasCopy(nextFctl))
                                     {
                                         try
                                         {
@@ -267,6 +274,11 @@ namespace ZipPla
                                         }
                                     }
                                 }
+                            }
+                            else
+                            {
+                                preBitmap?.Dispose();
+                                preBitmap = null;
                             }
                             currentDrawn = true;
                             return raw;
@@ -288,9 +300,10 @@ namespace ZipPla
                                 var disposeOp = fctl.DisposeOp;
                                 var next = currentIndex + 1;
                                 fcTLChunk nextFctl;
-                                if (disposeOp == DisposeOps.APNGDisposeOpPrevious && next < frameCount && !IsIndependentFrame(nextFctl = fcTLChunks[next]))
+                                if (disposeOp == DisposeOps.APNGDisposeOpPrevious && NeedsCanvasBefore(next))
                                 {
-                                    if (NeedInitialize(nextFctl))
+                                    nextFctl = fcTLChunks[next];
+                                    if (NeedsCanvasCopy(nextFctl))
                                     {
                                         preBitmap = ImageLoader.CreateNewBitmap(bmp, removeAlpha: false);
                                     }
@@ -307,12 +320,14 @@ namespace ZipPla
 
                                 using (var g = Graphics.FromImage(bmp)) g.DrawImageUnscaled(raw, (int)fctl.XOffset, (int)fctl.YOffset);
 
-                                if (disposeOp != DisposeOps.APNGDisposeOpPrevious && next < frameCount && !IsIndependentFrame(nextFctl = fcTLChunks[next]))
+                                if (disposeOp != DisposeOps.APNGDisposeOpPrevious && NeedsCanvasBefore(next))
                                 {
-                                    if (NeedInitialize(nextFctl))
+                                    nextFctl = fcTLChunks[next];
+                                    if (NeedsCanvasCopy(nextFctl))
                                     {
                                         preBitmap = ImageLoader.CreateNewBitmap(bmp, removeAlpha: false);
-                                        if (disposeOp == DisposeOps.APNGDisposeOpBackground && (nextFctl.BlendOp == BlendOps.APNGBlendOpOver || !BoundsOf(nextFctl).Contains(BoundsOf(fctl))))
+                                        // 次が独立したフレーム（PREVIOUS で戻ってくる）なら、次に覆われる範囲でも消しておく（W17）
+                                        if (disposeOp == DisposeOps.APNGDisposeOpBackground && (nextFctl.BlendOp == BlendOps.APNGBlendOpOver || !BoundsOf(nextFctl).Contains(BoundsOf(fctl)) || IsIndependentFrame(nextFctl)))
                                         {
                                             using (var g = Graphics.FromImage(preBitmap))
                                             {
@@ -355,6 +370,21 @@ namespace ZipPla
                 var y = fctl.YOffset; if (y > 0) return true;
                 return x + fctl.Width < width || y + fctl.Height < height;
             }
+            // フレーム index を描く前のキャンバスが要るか。独立したフレーム（全面を SOURCE で描く）は前のキャンバスを使わないが、
+            // dispose_op が PREVIOUS なら、そのあとのフレームはそのフレームの前のキャンバスに重ねる。続く PREVIOUS の独立したフレームをたどって調べる（W17）
+            bool NeedsCanvasBefore(int index)
+            {
+                for (; index < frameCount; index++)
+                {
+                    var f = fcTLChunks[index];
+                    if (!IsIndependentFrame(f)) return true;
+                    if (f.DisposeOp != DisposeOps.APNGDisposeOpPrevious) return false;
+                }
+                return false;
+            }
+            // 次のフレームのために今のキャンバスの中身が要るか（要らなければ未初期化の画像で足りる）。次が独立したフレームでも、
+            // NeedsCanvasBefore が真なら PREVIOUS で戻ってくるので中身が要る
+            bool NeedsCanvasCopy(fcTLChunk nextFctl) => NeedInitialize(nextFctl) || IsIndependentFrame(nextFctl);
             static Rectangle BoundsOf(fcTLChunk fctl) => new Rectangle((int)fctl.XOffset, (int)fctl.YOffset, (int)fctl.Width, (int)fctl.Height);
 
             static void RemoveAlpha(ref Bitmap bitmap)

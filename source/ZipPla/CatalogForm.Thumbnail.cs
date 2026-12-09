@@ -133,12 +133,14 @@ namespace ZipPla
                     if (PackedImageLoader.Supports(path))
                     {
                         loadError = LoadResult.Success;
-                        var commonLoader = loadingPackedImageLoader != null;
+                        // 共有のローダーは 1 回だけ読む（2 回読むと、そのあいだに null に差し替わりうる。TD-19）
+                        var sharedLoader = loadingPackedImageLoader;
+                        var commonLoader = sharedLoader != null;
                         PackedImageLoaderWithEntries loader;
 
                         if (commonLoader)
                         {
-                            loader = loadingPackedImageLoader;
+                            loader = sharedLoader;
                         }
                         else
                         {

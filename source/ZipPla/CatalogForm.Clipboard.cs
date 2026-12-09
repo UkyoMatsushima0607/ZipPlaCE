@@ -1062,9 +1062,10 @@ namespace ZipPla
                         try
                         {
                             var entry = entries[indices[itemCount]];
-                            var baseLoader = forClipboard ? packedImageLoaderForClipboard : loadingPackedImageLoader;
                             lock (locker)
                             {
+                                // ロックの中で読む（RecalcItems と同じ。TD-18）
+                                var baseLoader = forClipboard ? packedImageLoaderForClipboard : loadingPackedImageLoader;
                                 if (baseLoader == pil)
                                 {
                                     var stream = pil0.GetStream(entry, out var dummy, callback: true);
