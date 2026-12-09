@@ -79,7 +79,7 @@ namespace ZipPla
             if (c == null || c == GPSizeThumbnail.AlternateDataStream) return false;
             try
             {
-                return Path.GetFileName(path).ToLower() == Path.GetFileName(thumbnailCache).ToLower();
+                return Path.GetFileName(path).ToLowerInvariant() == Path.GetFileName(thumbnailCache).ToLowerInvariant();
             }
             catch
             {
@@ -96,10 +96,10 @@ namespace ZipPla
             if (string.IsNullOrEmpty(path)) return true;
             try
             {
-                var pathToLower = path.ToLower();
+                var pathToLower = path.ToLowerInvariant();
                 if (!string.IsNullOrEmpty(pathToLower) && pathToLower.Last() == ':') pathToLower += Path.DirectorySeparatorChar;
                 var dirName = Path.GetDirectoryName(e.FullPath);
-                var dirNameInLower = dirName.ToLower();
+                var dirNameInLower = dirName.ToLowerInvariant();
                 if (pathToLower == dirNameInLower)
                 {
                     return false;
@@ -435,7 +435,7 @@ namespace ZipPla
         {
             try
             {
-                return Path.GetExtension(pathA).ToLower() == Path.GetExtension(pathB).ToLower();
+                return Path.GetExtension(pathA).ToLowerInvariant() == Path.GetExtension(pathB).ToLowerInvariant();
             }
             catch
             {
@@ -727,7 +727,7 @@ namespace ZipPla
             tvCatalog.SelectedIndex = -1;
             if (addOrReloadItem_UserAddFileInLower == null)
             {
-                addOrReloadItem_UserAddFileInLower = new HashSet<string>(from path in paths where path != null select path/*.ToLower()*/);
+                addOrReloadItem_UserAddFileInLower = new HashSet<string>(from path in paths where path != null select path/*.ToLowerInvariant()*/);
                 if (addOrReloadItem_UserAddFileInLower.Count == 0) addOrReloadItem_UserAddFileInLower = null;
             }
             else
@@ -736,7 +736,7 @@ namespace ZipPla
                 {
                     if (path != null)
                     {
-                        addOrReloadItem_UserAddFileInLower.Add(path/*.ToLower()*/);
+                        addOrReloadItem_UserAddFileInLower.Add(path/*.ToLowerInvariant()*/);
                     }
                 }
             }

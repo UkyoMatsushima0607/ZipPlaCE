@@ -52,11 +52,11 @@ namespace ZipPla
                 var rows = new DataGridViewRow[newTags.Count];
                 var i = 0;
                 var currentTagsInLowerCase = (from DataGridViewRow row in dgvTagList.Rows
-                                              select (row.Cells[TagNameColumn.Index].Value as string)?.ToLower()).ToList();
+                                              select (row.Cells[TagNameColumn.Index].Value as string)?.ToLowerInvariant()).ToList();
                 foreach (var newTag in newTags)
                 {
                     string newTagLowerCase;
-                    if (ZipPlaInfo.CanBeTag(newTag) && !currentTagsInLowerCase.Contains(newTagLowerCase = newTag.ToLower()))
+                    if (ZipPlaInfo.CanBeTag(newTag) && !currentTagsInLowerCase.Contains(newTagLowerCase = newTag.ToLowerInvariant()))
                     {
                         currentTagsInLowerCase.Add(newTagLowerCase);
                         var row = new DataGridViewRow();
@@ -209,7 +209,7 @@ namespace ZipPla
                 return false;
             }
             else if ((from DataGridViewRow row in dgvTagList.Rows where row.Index != rowIndex
-                      select (row.Cells[TagNameColumn.Index].Value as string)?.ToLower()).Contains(tag?.ToLower()))
+                      select (row.Cells[TagNameColumn.Index].Value as string)?.ToLowerInvariant()).Contains(tag?.ToLowerInvariant()))
             {
                 dgvSorter.DoMouseUp();
                 MessageBox.Show(this, Message.TagsCanNotShareSameName, null, MessageBoxButtons.OK, MessageBoxIcon.Error);

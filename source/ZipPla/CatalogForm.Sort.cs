@@ -519,7 +519,7 @@ namespace ZipPla
                     {
                         try
                         {
-                            var ext = Path.GetExtension(name).ToLower();
+                            var ext = Path.GetExtension(name).ToLowerInvariant();
                             string typeName;
                             if (!typeNameDictionary.TryGetValue(ext, out typeName))
                             {

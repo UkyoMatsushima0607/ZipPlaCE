@@ -1647,7 +1647,7 @@ namespace ZipPla
             var isNRoot = isNetworkRoot(path);
             var directories = localGetDirectories(path, isNRoot, out var hiddenDirectories);
             var itemsList = new List<ToolStripItem>(directories.Length);
-            var curPathInLower = curPath?.ToLower();
+            var curPathInLower = curPath?.ToLowerInvariant();
             var allowDrop = AllowDrop && SubControlDragEnter != null && SubControlDragDrop != null;
             foreach (var subdir in directories)
             {
@@ -1688,7 +1688,7 @@ namespace ZipPla
                 item.MouseLeave += Button_MouseLeave;
                 item.DragDropStarting += DragDropStarting;
                 item.DragDropFinished += DragDropFinished;
-                if (childPath.ToLower() == curPathInLower)
+                if (childPath.ToLowerInvariant() == curPathInLower)
                 {
                     item.Font = Program.StyledFont(item.Font, FontStyle.Bold); // 開くたびに Font を作らない（X19）
                     item.CheckState = CheckState.Indeterminate;

@@ -171,7 +171,7 @@ namespace ZipPla
                     {
                         ClipboardViewer_ClipboardHandler_StopLoaderForClipboardDispose = true;
                         StopLookAheadProcess();
-                        OpenedByExternalApplication_Dictionary[GetSelectedDataObject_ClipboardGuid] = new HashSet<string>(from path in files where !string.IsNullOrEmpty(path) select path.ToLower());
+                        OpenedByExternalApplication_Dictionary[GetSelectedDataObject_ClipboardGuid] = new HashSet<string>(from path in files where !string.IsNullOrEmpty(path) select path.ToLowerInvariant());
                         PrepareLookAheadProcess();
                     }
                 }
@@ -278,7 +278,7 @@ namespace ZipPla
         {
             if (cutFiles != null && cutFiles.Length > 0)
             {
-                cutFilePathSetInLower = new HashSet<string>(from path in cutFiles where !string.IsNullOrEmpty(path) select path.ToLower());
+                cutFilePathSetInLower = new HashSet<string>(from path in cutFiles where !string.IsNullOrEmpty(path) select path.ToLowerInvariant());
                 if (cutFilePathSetInLower.Count == 0) cutFilePathSetInLower = null;
             }
             else
@@ -508,7 +508,7 @@ namespace ZipPla
                     }
                     else if (InVirtualDirectory)
                     {
-                        if (cl.ToLower().EndsWith(".sor"))
+                        if (cl.ToLowerInvariant().EndsWith(".sor"))
                         {
                             if (!alertInvisibleItemsOnPaste(files, checkPath: true, checkAttribute: true))
                             {

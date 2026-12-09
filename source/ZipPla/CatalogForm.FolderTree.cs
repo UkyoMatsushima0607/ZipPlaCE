@@ -150,7 +150,7 @@ namespace ZipPla
                     }
                     else
                     {
-                        var pathInLower = path.ToLower();
+                        var pathInLower = path.ToLowerInvariant();
                         if (pathInLower.Last() == ':') pathInLower += Path.DirectorySeparatorChar;
                         if (explorerTreeView_TreeWndDragEnter_Files != null)
                         {
@@ -159,14 +159,14 @@ namespace ZipPla
                             {
                                 sameCheck = explorerTreeView_TreeWndDragEnter_Files.All(file =>
                                 {
-                                    var f = file.ToLower();
+                                    var f = file.ToLowerInvariant();
                                     return Path.GetDirectoryName(f) != pathInLower && f != pathInLower && !pathInLower.StartsWith(f[f.Length - 1] == Path.DirectorySeparatorChar ? f : (f + Path.DirectorySeparatorChar));
                                 });
                             }
                             if (sameCheck || sameDirMode == SameDirEffectMode.Link)
                             {
                                 var dstRoot = Path.GetPathRoot(pathInLower);
-                                if ((allowedEffect & DragDropEffects.Move) == DragDropEffects.Move && explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetPathRoot(file).ToLower() == dstRoot))
+                                if ((allowedEffect & DragDropEffects.Move) == DragDropEffects.Move && explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetPathRoot(file).ToLowerInvariant() == dstRoot))
                                 {
                                     return sameCheck ? DragDropEffects.Move : DragDropEffects.Link;
                                 }
@@ -248,13 +248,13 @@ namespace ZipPla
                         }
                         else
                         {
-                            var pathInLower = path.ToLower();
+                            var pathInLower = path.ToLowerInvariant();
                             if (explorerTreeView_TreeWndDragEnter_Files != null &&
-                                explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetDirectoryName(file).ToLower() != pathInLower))
+                                explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetDirectoryName(file).ToLowerInvariant() != pathInLower))
                             {
                                 var dstRoot = Path.GetPathRoot(pathInLower);
                                 DragDropEffects defaultEffect;
-                                if ((e.AllowedEffect & DragDropEffects.Move) == DragDropEffects.Move && explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetPathRoot(file).ToLower() == dstRoot))
+                                if ((e.AllowedEffect & DragDropEffects.Move) == DragDropEffects.Move && explorerTreeView_TreeWndDragEnter_Files.All(file => Path.GetPathRoot(file).ToLowerInvariant() == dstRoot))
                                 {
                                     defaultEffect = DragDropEffects.Move;
                                 }

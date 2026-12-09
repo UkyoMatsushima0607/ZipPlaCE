@@ -436,7 +436,7 @@ namespace ZipPla
         private bool ShouldBeSkipForFile(out int initialPageCount, string path, bool archiveSkip, bool imageSkip, bool videoSkip, bool otherSkip, bool? ffmpegExists)
         {
             initialPageCount = MetaPageCount_NotBook;
-            var extensionWithPeriodInLowerCase = Path.GetExtension(path).ToLower();
+            var extensionWithPeriodInLowerCase = Path.GetExtension(path).ToLowerInvariant();
             if (PackedImageLoader.Supports(path, extensionWithPeriodInLowerCase))
             {
                 if (archiveSkip) return true;
@@ -1210,7 +1210,7 @@ namespace ZipPla
                     InVirtualDirectory = type == LoadTargetType.VirtualFolder;
                     InSmartDirectory = type == LoadTargetType.SmartFolder;
                     InDirectoryVirtualDirectoryOrSmartDirectory = InRealDirectory || InVirtualDirectory || InSmartDirectory;
-                    InDocument = InArchive && dirPath.ToLower().EndsWith(".pdf"); // 現在の実装では InArchive と等価
+                    InDocument = InArchive && dirPath.ToLowerInvariant().EndsWith(".pdf"); // 現在の実装では InArchive と等価
                     LocationZipPlaInfo = dirPath.Contains(Path.DirectorySeparatorChar) ? new ZipPlaInfo(dirPath) : null; // ルートは取得できない
 
                     cbFilter_Refresh(cbFilter.Text);

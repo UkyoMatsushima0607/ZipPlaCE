@@ -184,18 +184,18 @@ namespace ZipPla
             bool uniqueIcon;
             if (isDir)
             {
-                var iconPathToLower = iconPath.ToLower();
+                var iconPathToLower = iconPath.ToLowerInvariant();
                 if (DirMightHaveSpecialIcon(iconPathToLower)) key = iconPathToLower;
                 else return GetDefaultDirectoryIcon(isSmall);
                 uniqueIcon = false;
             }
             else
             {
-                key = GetExtension(iconPath).ToLower();
+                key = GetExtension(iconPath).ToLowerInvariant();
                 uniqueIcon = key == ".exe" || key == ".ico" || key == ".lnk" || key == ".url"; // .lnk は矢印が必要なので実体は使わない
                 if (uniqueIcon)
                 {
-                    key = iconPath.ToLower();
+                    key = iconPath.ToLowerInvariant();
                 }
             }
 

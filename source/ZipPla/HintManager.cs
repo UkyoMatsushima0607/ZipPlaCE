@@ -51,8 +51,8 @@ namespace ZipPla
                 try
                 {
                     var zippla = Application.ExecutablePath;
-                    hiddenExtension = FileTypeManager.GetDisplayName(zippla).ToLower() ==
-                        System.IO.Path.GetFileNameWithoutExtension(zippla).ToLower();
+                    hiddenExtension = FileTypeManager.GetDisplayName(zippla).ToLowerInvariant() ==
+                        System.IO.Path.GetFileNameWithoutExtension(zippla).ToLowerInvariant();
                 }
                 catch
                 {

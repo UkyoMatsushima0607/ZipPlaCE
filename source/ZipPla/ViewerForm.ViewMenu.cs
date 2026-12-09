@@ -446,7 +446,7 @@ namespace ZipPla
                         var bookmark = bookmarks[i];
                         if (bookmark.SpecialRole == SimpleBookmarkSpecialRole.None)
                         {
-                            if (bookmark.Location is string path && Path.GetExtension(path).ToLower() == ".sor" && File.Exists(path))
+                            if (bookmark.Location is string path && Path.GetExtension(path).ToLowerInvariant() == ".sor" && File.Exists(path))
                             {
                                 if (targetLongPath != null)
                                 {

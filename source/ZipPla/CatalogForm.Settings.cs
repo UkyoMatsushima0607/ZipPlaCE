@@ -732,7 +732,7 @@ namespace ZipPla
             }
             else
             {
-                var startDirectoryInLower = startDirectory.ToLower();
+                var startDirectoryInLower = startDirectory.ToLowerInvariant();
                 var colorCands = new List<Color>();
                 foreach (DataGridViewRow row in dgvDirectoryList.Rows)
                 {
@@ -740,7 +740,7 @@ namespace ZipPla
                     if (bm != null && bm.SimpleBookmark.SpecialRole == SimpleBookmarkSpecialRole.None) // セパレーターなら無視される
                     {
                         var sb = bm.SimpleBookmark;
-                        if (sb?.Location?.ToLower() == startDirectoryInLower)
+                        if (sb?.Location?.ToLowerInvariant() == startDirectoryInLower)
                         {
                             colorCands.Add(bm.Color);
                         }

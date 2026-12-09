@@ -341,11 +341,11 @@ namespace ZipPla
             var length = pdnImage.Length;
             if (length == 8)
             {
-                if (pdnImage.ToLower() != "pdnimage") throw new NotSupportedException();
+                if (pdnImage.ToLowerInvariant() != "pdnimage") throw new NotSupportedException();
             }
             else if(length > 8)
             {
-                if (pdnImage.Substring(0, 8).ToLower() != "pdnimage" || pdnImage[8] != '\0') throw new NotSupportedException();
+                if (pdnImage.Substring(0, 8).ToLowerInvariant() != "pdnimage" || pdnImage[8] != '\0') throw new NotSupportedException();
             }
             else throw new NotSupportedException();
             var pdnImageContent = new List<byte>();

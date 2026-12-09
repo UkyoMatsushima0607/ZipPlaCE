@@ -96,7 +96,7 @@ namespace LibAPNG
         {
             var buffer = new byte[count];
 
-            if (ms.Read(buffer, 0, count) != count)
+            if (!ZipPla.StreamUtil.ReadExactly(ms, buffer, count)) // Read は要求より少なく返すことがある（書庫の展開ストリームなど）
                 throw new Exception("End reached.");
 
             return buffer;

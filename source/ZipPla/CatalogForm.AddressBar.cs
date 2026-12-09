@@ -85,7 +85,7 @@ namespace ZipPla
         private void zabLocation_CurrentLocationButtonClick(object sender, EventArgs e)
         {
             var newLocation = zabLocation.Text;
-            if (newLocation != null && currentLocation?.ToLower() != newLocation.ToLower())
+            if (newLocation != null && currentLocation?.ToLowerInvariant() != newLocation.ToLowerInvariant())
             {
                 MakePreview();
             }

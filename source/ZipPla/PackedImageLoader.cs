@@ -55,7 +55,7 @@ namespace ZipPla
         {
             try
             {
-                return path != null && Supports(path, Path.GetExtension(path).ToLower(), forFile);
+                return path != null && Supports(path, Path.GetExtension(path).ToLowerInvariant(), forFile);
             }
             catch
             {
@@ -516,7 +516,7 @@ namespace ZipPla
             // TAR は仕様上ファイルの先頭からファイル形式を確定することができない
             try
             {
-                if (Path.GetExtension(path).ToLower() == ".tar")
+                if (Path.GetExtension(path).ToLowerInvariant() == ".tar")
                 {
                     Type = PackType.Tar;
                 }
@@ -2775,37 +2775,93 @@ namespace ZipPla
             Dispose(disposing: false);
         }
 
+        /// <summary>
+        /// iTextSharp に渡す読み取り元。ZipPla CE: PDF の解析は 1 バイトずつ Get(position) を呼ぶので、64KB の窓に読んでから返す。
+        /// 以前は 1 バイトごとに Stream.Position の確認と ReadByte を行い、位置が飛ぶたびに Seek（.NET Framework の FileStream ではシステムコール）を伴っていた。
+        /// メモリ上の PDF は内部の配列をそのまま窓にして写さない
+        /// </summary>
         private class MyRandomAccessSource : iTextSharp.text.io.IRandomAccessSource
         {
+            private const int WindowSize = 64 * 1024;
             private readonly Stream raf;
             private readonly long length;
+            private readonly bool wholeInWindow;
+            private byte[] window;
+            private long windowStart; // window[0] に当たる位置（メモリ上の PDF では -offset）
+            private int windowLength; // window の有効な長さ（window[0] から数える）
             public MyRandomAccessSource(Stream raf)
             {
                 this.raf = raf;
                 length = raf.Length;
+                if (raf is MemoryStream ms && ms.TryGetBuffer(out var segment) && segment.Count == length)
+                {
+                    window = segment.Array;
+                    windowStart = -segment.Offset;
+                    windowLength = segment.Offset + segment.Count;
+                    wholeInWindow = true;
+                }
             }
+
+            private bool fill(long position)
+            {
+                if (wholeInWindow) return false;
+                if (window == null) window = new byte[WindowSize];
+                // Not thread safe!
+                if (raf.Position != position) raf.Seek(position, SeekOrigin.Begin);
+                var read = 0;
+                while (read < WindowSize)
+                {
+                    var n = raf.Read(window, read, WindowSize - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                windowStart = position;
+                windowLength = read;
+                return read > 0;
+            }
+
             public virtual int Get(long position)
             {
-                if (position > length)
+                if (position >= length || position < 0)
                     return -1;
-
-                // Not thread safe!
-                if (raf.Position != position)
-                    raf.Seek(position, SeekOrigin.Begin);
-
-                return raf.ReadByte();
+                var index = position - windowStart;
+                if (index < 0 || index >= windowLength)
+                {
+                    if (!fill(position)) return -1;
+                    index = 0;
+                }
+                return window[index];
             }
+
             public virtual int Get(long position, byte[] bytes, int off, int len)
             {
-                if (position > length)
+                if (position >= length || position < 0)
                     return -1;
-
-                // Not thread safe!
-                if (raf.Position != position)
-                    raf.Seek(position, SeekOrigin.Begin);
-
-                int n = raf.Read(bytes, off, len);
-                return n == 0 ? -1 : n; //in .NET Streams return 0 on EOF, not -1
+                if (len <= 0) return 0;
+                var total = 0;
+                while (len > 0 && position < length)
+                {
+                    var index = position - windowStart;
+                    if (index < 0 || index >= windowLength)
+                    {
+                        if (len >= WindowSize && !wholeInWindow)
+                        {
+                            // 窓より大きいまとまりは窓を通さず直接読む
+                            if (raf.Position != position) raf.Seek(position, SeekOrigin.Begin);
+                            int n = raf.Read(bytes, off, len);
+                            if (n <= 0) break;
+                            total += n; position += n; off += n; len -= n;
+                            continue;
+                        }
+                        if (!fill(position)) break;
+                        index = 0;
+                    }
+                    // 窓の端で途切れても続けて読み、従来の Stream.Read と同じく要求分をなるべく満たして返す
+                    var count = (int)Math.Min(len, windowLength - index);
+                    Buffer.BlockCopy(window, (int)index, bytes, off, count);
+                    total += count; position += count; off += count; len -= count;
+                }
+                return total == 0 ? -1 : total; //in .NET Streams return 0 on EOF, not -1
             }
             public virtual long Length
             {

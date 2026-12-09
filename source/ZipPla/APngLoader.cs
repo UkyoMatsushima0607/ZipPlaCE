@@ -51,6 +51,22 @@ namespace ZipPla
                     if (ms.Position == ms.Length)
                         throw new Exception("IEND chunk expected.");
 
+                    if (acTLChunk == null)
+                    {
+                        // ZipPla CE: acTL より前に IDAT が来たらアニメーションではない。チャンクの頭（長さと種類の 8 バイト）だけを見て判定し、
+                        // 以前のように最初の IDAT のデータ全体（数 MB になることもある）を読んで写してから捨てることをしない
+                        var head = ms.PeekBytes((int)ms.Position, 8);
+                        if (head[4] == (byte)'I' && head[5] == (byte)'D' && head[6] == (byte)'A' && head[7] == (byte)'T')
+                        {
+                            ms.Position = p;
+                            // アニメーションではない PNG。グレースケール 8 ビットならグレーのまま読む（ImageLoader.TryDecodeGrayPng）
+                            var gray = ImageLoader.TryDecodeGrayPng(ms);
+                            if (gray != null) return gray;
+                            (ms as SeekableStream)?.StopBuffering();
+                            return new Bitmap(ms);
+                        }
+                    }
+
                     chunk = new Chunk(ms);
 
                     switch (chunk.ChunkType)
@@ -63,16 +79,7 @@ namespace ZipPla
                             break;
 
                         case "IDAT":
-                            // To be an APNG, acTL must located before any IDAT and fdAT.
-                            if (acTLChunk == null)
-                            {
-                                ms.Position = p;
-                                // アニメーションではない PNG。グレースケール 8 ビットならグレーのまま読む（ImageLoader.TryDecodeGrayPng）
-                                var gray = ImageLoader.TryDecodeGrayPng(ms);
-                                if (gray != null) return gray;
-                                (ms as SeekableStream)?.StopBuffering();
-                                return new Bitmap(ms);
-                            }
+                            // To be an APNG, acTL must located before any IDAT and fdAT.（acTL がない場合は上で頭だけを見て抜けている）
 
                             // Only default image has IDAT.
                             defaultImage.IHDRChunk = IHDRChunk;

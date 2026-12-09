@@ -51,7 +51,7 @@ namespace ZipPla
             var pos = path.Length - ZipPlaCoverImageFileWithExtensionInLower.Length - 1;
             if (pos < 0) return false;
             var c = path[pos];
-            return (c == '\\' || c == '/') && path.Substring(pos).ToLower() == ZipPlaCoverImageFileWithExtensionInLower;
+            return (c == '\\' || c == '/') && path.Substring(pos).ToLowerInvariant() == ZipPlaCoverImageFileWithExtensionInLower;
         }
         bool isZipPlaCoverImageType(string path)
         {
@@ -930,7 +930,7 @@ namespace ZipPla
         private bool IsOpenedByExternalApplication(string fullPath)
         {
             if (fullPath == null) return false;
-            fullPath = fullPath.ToLower();
+            fullPath = fullPath.ToLowerInvariant();
             return OpenedByExternalApplication_Dictionary.Any(pair => pair.Value.Contains(fullPath));
         }
 
@@ -941,7 +941,7 @@ namespace ZipPla
                 p?.Dispose();
                 return;
             }
-            var set = new HashSet<string>(from path in fullPathSet where !string.IsNullOrEmpty(path) select path.ToLower());
+            var set = new HashSet<string>(from path in fullPathSet where !string.IsNullOrEmpty(path) select path.ToLowerInvariant());
             if (!set.Any())
             {
                 p.Dispose();
@@ -1047,7 +1047,7 @@ namespace ZipPla
                                 }
                                 if (!(InSmartDirectory || InVirtualDirectory))
                                 {
-                                    var cd = currentLocation?.ToLower();
+                                    var cd = currentLocation?.ToLowerInvariant();
                                     if (string.IsNullOrEmpty(cd))
                                     {
                                         continue;
@@ -1060,7 +1060,7 @@ namespace ZipPla
                                     string currentParent;
                                     try
                                     {
-                                        currentParent = Path.GetDirectoryName(current).ToLower();
+                                        currentParent = Path.GetDirectoryName(current).ToLowerInvariant();
 
                                         // ルートの場合に必要な処理
                                         if (currentParent[currentParent.Length - 1] == Path.DirectorySeparatorChar)
@@ -1118,7 +1118,7 @@ namespace ZipPla
         public void AddToOpenedByExternalApplicationDictionary(object key, IEnumerable<string> path)
         {
             if (path == null) return;
-            var set = new HashSet<string>(from p in path where !string.IsNullOrEmpty(p) select p.ToLower());
+            var set = new HashSet<string>(from p in path where !string.IsNullOrEmpty(p) select p.ToLowerInvariant());
             if (!set.Any()) return;
             OpenedByExternalApplication_Dictionary[key] = set;
         }

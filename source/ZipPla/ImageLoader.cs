@@ -162,7 +162,7 @@ namespace ZipPla
 
             var tagFiles = from ext in TagLib.SupportedMimeType.AllExtensions
                            where !MovieThumbnailLoader.Supports("." + ext) && !PackedImageLoader.Supports("." + ext)
-                           select ext.StartsWith(".") ? ext.Substring(1).ToLower() : ext.ToLower();
+                           select ext.StartsWith(".") ? ext.Substring(1).ToLowerInvariant() : ext.ToLowerInvariant();
             atLeastThumbnailList.AddRange(tagFiles);
 
             supportsAtLeastThumbnailReadingExtensionWithPeriodInLowerCase = (from ext in atLeastThumbnailList select "." + ext).ToArray();
@@ -177,7 +177,7 @@ namespace ZipPla
             {
                 var ext = Path.GetExtension(path);
                 if (string.IsNullOrEmpty(ext)) return false;
-                ext = ext.Substring(1).ToLower();
+                ext = ext.Substring(1).ToLowerInvariant();
                 return defaultSupportExtensions.Contains(ext) || individualSupportExtensions.Contains(ext);
             }
             catch
@@ -215,7 +215,7 @@ namespace ZipPla
         {
             try
             {
-                var ext = Path.GetExtension(path).ToLower();
+                var ext = Path.GetExtension(path).ToLowerInvariant();
                 switch(ext)
                 {
                     case ".bmp":
@@ -276,17 +276,17 @@ namespace ZipPla
                 if (ext == "") return false;
                 if (supportsFullReadingWithoutFfmpeg != null)
                 {
-                    if (supportsFullReadingWithoutFfmpeg.Contains(ext.Substring(1).ToLower())) return true;
+                    if (supportsFullReadingWithoutFfmpeg.Contains(ext.Substring(1).ToLowerInvariant())) return true;
                 }
                 else
                 {
-                    var ext2 = ext.Substring(1).ToLower();
+                    var ext2 = ext.Substring(1).ToLowerInvariant();
                     if (supportsFullReadingWithoutSusieFfmpeg.Contains(ext2)) return true;
                     SusieReset();
                     if (supportsFullReadingWithoutFfmpeg.Contains(ext2)) return true;
                 }
                 
-                requiredFfmpeg = MovieThumbnailLoader.SupportedImageExtensionsWithPeriodInLowerCase.Contains(ext);
+                requiredFfmpeg = MovieThumbnailLoader.SupportedImageExtensionsWithPeriodInLowerCase.Contains(ext.ToLowerInvariant());
 
                 if (!requiredFfmpeg) return false;
                 if (ffmpegExists == null) ffmpegExists = MovieThumbnailLoader.ffmpegExists();
@@ -306,7 +306,7 @@ namespace ZipPla
             {
                 var extensionWithPeriodInLower = Path.GetExtension(path);
                 if (string.IsNullOrEmpty(extensionWithPeriodInLower)) return null;
-                return extensionWithPeriodInLower.ToLower();
+                return extensionWithPeriodInLower.ToLowerInvariant();
             }
             catch
             {
@@ -344,7 +344,7 @@ namespace ZipPla
             if (path == null) return false;
             try
             {
-                var ext = Path.GetExtension(path).ToLower();
+                var ext = Path.GetExtension(path).ToLowerInvariant();
 
                 if (supportsAtLeastThumbnailReadingExtensionWithPeriodInLowerCase.Contains(ext)) return true;
 
@@ -367,7 +367,7 @@ namespace ZipPla
             if (path == null) return false;
             try
             {
-                var ext = Path.GetExtension(path).ToLower();
+                var ext = Path.GetExtension(path).ToLowerInvariant();
 
                 if (supportsImageAtLeastThumbnailReadingExtensionWithPeriodInLowerCase.Contains(ext)) return true;
 
@@ -663,7 +663,7 @@ namespace ZipPla
         {
             if (path == null) return false;
             var length = path.Length;
-            return length >= 4 && path.Substring(length - 4).ToLower() == ".jpg" || length >= 5 && path.Substring(length - 5).ToLower() == ".jpeg";
+            return length >= 4 && path.Substring(length - 4).ToLowerInvariant() == ".jpg" || length >= 5 && path.Substring(length - 5).ToLowerInvariant() == ".jpeg";
         }
 
         // これ以下の大きさのファイルは、デコードの前に 1 回で読み込む（D8）
@@ -793,7 +793,7 @@ namespace ZipPla
                 needToRefresh = false;
 
                 // 0.7 秒程度
-                var ext = Path.GetExtension(filePath).ToLower();
+                var ext = Path.GetExtension(filePath).ToLowerInvariant();
                 Bitmap img;
                 if (ext == ".ico")
                 {
@@ -816,7 +816,7 @@ namespace ZipPla
             }
             else
             {
-                var extension = Path.GetExtension(filePath).ToLower();
+                var extension = Path.GetExtension(filePath).ToLowerInvariant();
                 switch(extension)
                 {
                     case ".psd":
@@ -895,7 +895,7 @@ namespace ZipPla
             if (filePathForGetFileType == null) throw new ArgumentNullException(nameof(filePathForGetFileType));
             if (defaultSupportPathRegex.IsMatch(filePathForGetFileType))
             {
-                var ext = Path.GetExtension(filePathForGetFileType).ToLower();
+                var ext = Path.GetExtension(filePathForGetFileType).ToLowerInvariant();
                 var img = DecodeByGdiPlus(stream, filePathForGetFileType, ext, animation);
                 if (setImageInfo) imageInfo = GetImageInfo(img);
                 else imageInfo = null;
@@ -903,7 +903,7 @@ namespace ZipPla
             }
             else
             {
-                var extension = Path.GetExtension(filePathForGetFileType).ToLower();
+                var extension = Path.GetExtension(filePathForGetFileType).ToLowerInvariant();
                 switch (extension)
                 {
                     case ".psd":
@@ -1083,7 +1083,7 @@ namespace ZipPla
 
         private static Bitmap GetThumbnailBitmap(string filePath, bool setImageInfo, Size desiredSize, out ImageInfo imageInfo)
         {
-            var ext = Path.GetExtension(filePath).ToLower();
+            var ext = Path.GetExtension(filePath).ToLowerInvariant();
             switch (ext)
             {
                 case ".pdn":
@@ -1101,7 +1101,7 @@ namespace ZipPla
                         }
                         var buf14 = new byte[14];
                         if (fs.Read(buf14, 0, 14) < 14) return null;
-                        if (Encoding.ASCII.GetString(buf14).ToLower() != "<custom><thumb") return null;
+                        if (Encoding.ASCII.GetString(buf14).ToLowerInvariant() != "<custom><thumb") return null;
                         var buf = new List<byte>();
                         var start = false;
                         var stop = false;

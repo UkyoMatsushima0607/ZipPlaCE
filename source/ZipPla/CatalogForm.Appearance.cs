@@ -208,7 +208,7 @@ namespace ZipPla
         {
             if (cutFilePathSetInLower != null)
             {
-                if (cutFilePathSetInLower.Contains(path.ToLower()))
+                if (cutFilePathSetInLower.Contains(path.ToLowerInvariant()))
                 {
                     return MaskAlpha;
                 }
@@ -661,7 +661,7 @@ namespace ZipPla
                 string preloc;
                 int prelen;
                 if (success && undoBufferIndex > 0 && newPath.StartsWith(preloc = undoBuffer[undoBufferIndex - 1].Location + Path.DirectorySeparatorChar) &&
-                    newPath.Substring(prelen = preloc.Length).ToLower() == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLower())
+                    newPath.Substring(prelen = preloc.Length).ToLowerInvariant() == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLowerInvariant())
                 {
                     UpdatePreview(renamedLocation: newPath);
                 }
@@ -698,7 +698,7 @@ namespace ZipPla
             StopReloadAndRenameCurrentLocation(cl, newPath, (success) =>
             {
                 if (success && undoBufferIndex > 0 && newPath.StartsWith(preloc = undoBuffer[undoBufferIndex - 1].Location + Path.DirectorySeparatorChar) &&
-                    newPath.Substring(prelen = preloc.Length).ToLower() == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLower())
+                    newPath.Substring(prelen = preloc.Length).ToLowerInvariant() == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLowerInvariant())
                 {
                     btnGoToBack.PerformClick();
                 }

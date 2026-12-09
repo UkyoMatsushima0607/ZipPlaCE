@@ -921,7 +921,7 @@ namespace ZipPla
                     if (selectedCount == 1)
                     {
                         var path = (selectedRows[0].Cells[tbcDirectoryName.Index].Value as ColoredBookmark)?.SimpleBookmark?.Location;
-                        editSmartFolderToolStripMenuItem.Visible = path?.ToLower()?.EndsWith("." + SmartFolder.ExtensionWithoutPeriodInLower) == true && FileExistsWithoutException(path);
+                        editSmartFolderToolStripMenuItem.Visible = path?.ToLowerInvariant()?.EndsWith("." + SmartFolder.ExtensionWithoutPeriodInLower) == true && FileExistsWithoutException(path);
                     }
                     else
                     {

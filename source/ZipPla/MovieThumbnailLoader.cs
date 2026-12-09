@@ -425,7 +425,7 @@ namespace ZipPla
         {
             try
             {
-                return path != null && supportedExtensions.Contains(Path.GetExtension(path).ToLower());
+                return path != null && supportedExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
             }
             catch
             {

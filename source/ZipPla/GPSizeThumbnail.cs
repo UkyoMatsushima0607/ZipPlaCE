@@ -276,12 +276,12 @@ namespace ZipPla
         }
         public static void EnterEditing(string path)
         {
-            var pathInLower = path.ToLower();
+            var pathInLower = path.ToLowerInvariant();
             editingInfo[pathInLower] = DateTime.MaxValue;
         }
         public static void ExitedEditing(string path)
         {
-            var pathInLower = path.ToLower();
+            var pathInLower = path.ToLowerInvariant();
             try
             {
                 editingInfo[pathInLower] = File.GetLastAccessTime(path);
@@ -290,7 +290,7 @@ namespace ZipPla
         }
         public static bool Editing(string path)
         {
-            var pathInLower = path.ToLower();
+            var pathInLower = path.ToLowerInvariant();
             DateTime time;
             try
             {

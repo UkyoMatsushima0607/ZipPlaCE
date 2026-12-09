@@ -523,8 +523,8 @@ namespace ZipPla
                             if (altPos >= 0)
                             {
                                 if (InDirectoryVirtualDirectoryOrSmartDirectory) break;
-                                var parent = path.Substring(0, altPos).ToLower();
-                                var cd = currentLocation?.ToLower();
+                                var parent = path.Substring(0, altPos).ToLowerInvariant();
+                                var cd = currentLocation?.ToLowerInvariant();
                                 if (string.IsNullOrEmpty(cd)) break;
                                 var last = cd.Last();
                                 if (last == Path.DirectorySeparatorChar || last == Path.AltDirectorySeparatorChar)
@@ -541,7 +541,7 @@ namespace ZipPla
                                     string parent;
                                     try
                                     {
-                                        parent = Path.GetDirectoryName(path).ToLower();
+                                        parent = Path.GetDirectoryName(path).ToLowerInvariant();
 
                                         // ルートの場合に必要な処理
                                         if (parent[parent.Length - 1] == Path.DirectorySeparatorChar)
@@ -553,7 +553,7 @@ namespace ZipPla
                                     {
                                         break;
                                     }
-                                    var cd = currentLocation?.ToLower();
+                                    var cd = currentLocation?.ToLowerInvariant();
                                     if (string.IsNullOrEmpty(cd)) break;
                                     var last = cd.Last();
                                     if (last == Path.DirectorySeparatorChar || last == Path.AltDirectorySeparatorChar)
@@ -664,14 +664,14 @@ namespace ZipPla
                         }
 
                         // 親の変更がかかった場合
-                        if (!CreatingZipPathArray && currentLocation?.ToLower() == newold.Old?.ToLower())
+                        if (!CreatingZipPathArray && currentLocation?.ToLowerInvariant() == newold.Old?.ToLowerInvariant())
                         {
                             try
                             {
                                 var newPath = newold.New;
                                 Invoke(new MethodInvoker(() =>
                                 {
-                                    if (!CreatingZipPathArray && currentLocation?.ToLower() == newold.Old?.ToLower()) // 二重チェック
+                                    if (!CreatingZipPathArray && currentLocation?.ToLowerInvariant() == newold.Old?.ToLowerInvariant()) // 二重チェック
                                     {
                                         UpdatePreview(renamedLocation: newPath);
                                     }
@@ -685,9 +685,9 @@ namespace ZipPla
                     {
                         if (location == null)
                         {
-                            location = currentLocation?.ToLower();
+                            location = currentLocation?.ToLowerInvariant();
                         }
-                        var currentSor = newold.Sor.ToLower() == location;
+                        var currentSor = newold.Sor.ToLowerInvariant() == location;
                         if (currentSor || (LoadLastViewedPageFromHistory && InDirectoryVirtualDirectoryOrSmartDirectory))
                         {
                             try
