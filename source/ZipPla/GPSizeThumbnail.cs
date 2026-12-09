@@ -242,11 +242,11 @@ namespace ZipPla
             }
         }
 
-        private static Bitmap LoadCacheImage(byte[] buf)
+        private static Bitmap LoadCacheImage(byte[] buf, int offset, int length)
         {
-            using (var stream = new MemoryStream(buf))
+            using (var stream = new MemoryStream(buf, offset, length, writable: false))
             {
-                if (buf.Length >= 2 && buf[0] == 0xFF && buf[1] == 0xD8) // JPEG
+                if (length >= 2 && buf[offset] == 0xFF && buf[offset + 1] == 0xD8) // JPEG
                 {
                     using (var decoded = new System.Drawing.Bitmap(stream))
                     {
@@ -347,10 +347,43 @@ namespace ZipPla
         }
 
 
+        // ZipPla CE: 以前は Uri で解決していたが、項目ごとに Uri を 2 つ作るうえ、フォルダ名の % や # を
+        // エスケープとして解釈して別のフォルダを指すことがあった。パスとして結合して正規化する
         private static string GetFullPath(string current, string target)
         {
-            if (current.Length > 0 && current.Last() != Path.DirectorySeparatorChar) current += Path.DirectorySeparatorChar;
-            return new Uri(new Uri(current), target).LocalPath;
+            return Path.GetFullPath(Path.Combine(current, target));
+        }
+
+        // ZipPla CE: このセッションで作った・あると分かったキャッシュのフォルダ。書くたびにフォルダの存在を問い合わせない。
+        // 外から消された場合は書き込みが DirectoryNotFoundException になるので、そのときだけ作り直す
+        private static readonly ConcurrentDictionary<string, byte> knownCacheDirectories = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+
+        private static void WriteCacheFile(string cachePath, byte[] buffer, int count)
+        {
+            var dir = Path.GetDirectoryName(cachePath);
+            if (!knownCacheDirectories.ContainsKey(dir))
+            {
+                CreateDirectoryWithItsParents(dir);
+                knownCacheDirectories.TryAdd(dir, 0);
+            }
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    // 一度に書くので FileStream の内部バッファは持たない
+                    using (var fileStream = new FileStream(cachePath, FileMode.Create, FileAccess.Write, FileShare.None, 1))
+                    {
+                        fileStream.Write(buffer, 0, count);
+                    }
+                    return;
+                }
+                catch (DirectoryNotFoundException) when (attempt == 0)
+                {
+                    knownCacheDirectories.TryRemove(dir, out _);
+                    CreateDirectoryWithItsParents(dir);
+                    knownCacheDirectories.TryAdd(dir, 0);
+                }
+            }
         }
 
         private static void CreateDirectoryWithItsParents(string target)
@@ -399,43 +432,40 @@ namespace ZipPla
         public static bool TryGet(string cacheRoot, string fileName, int? index, DateTime? knownLastWriteTime, out byte[] gpData)
         {
             gpData = null;
-            if (cacheRoot == AlternateDataStream)
+            try
             {
-                if (!NTFSMultiStream.Exists(fileName, STREAM_NAME)) return false;
-                try
+                // ZipPla CE: 存在確認と開き直しを 1 回の CreateFile にする。ヘッダ（最大 148 バイト）だけを 1 回で読む
+                using (var s = OpenCacheForRead(cacheRoot, fileName))
                 {
+                    if (s == null) return false;
                     var lastWriteTime = knownLastWriteTime ?? File.GetLastWriteTime(fileName);
-                    using (var s = new NTFSMultiStream(fileName, STREAM_NAME, FileAccess.Read))
-                    using (var r = new BinaryReader(s))
+                    var head = new byte[(4 + 8 + 4 + 4) + DATA_UBOUND];
+                    var n = 0;
+                    while (n < head.Length)
+                    {
+                        var m = s.Read(head, n, head.Length - n);
+                        if (m <= 0) break;
+                        n += m;
+                    }
+                    using (var r = new BinaryReader(new MemoryStream(head, 0, n, writable: false)))
                     {
                         getHeaderData(r, index, lastWriteTime, out gpData);
                         return true;
                     }
                 }
-                catch
-                {
-                    return false;
-                }
             }
-            else
+            catch
             {
-                try
-                {
-                    var cachePath = GetCachePath(fileName, cacheRoot);
-                    if (!File.Exists(cachePath)) return false;
-                    var lastWriteTime = knownLastWriteTime ?? File.GetLastWriteTime(fileName);
-                    using (var s = new FileStream(cachePath, FileMode.Open, FileAccess.Read))
-                    using (var r = new BinaryReader(s))
-                    {
-                        getHeaderData(r, index, lastWriteTime, out gpData);
-                        return true;
-                    }
-                }
-                catch
-                {
-                    return false;
-                }
+                gpData = null;
+                return false;
             }
+        }
+
+        /// <summary>ZipPla CE: キャッシュ（ADS かキャッシュファイル）を読み取り用に開く。なければ null（例外にしない）</summary>
+        private static Stream OpenCacheForRead(string cacheRoot, string fileName)
+        {
+            if (cacheRoot == AlternateDataStream) return NTFSMultiStream.TryOpenRead(fileName, STREAM_NAME);
+            return FastFile.TryOpenRead(GetCachePath(fileName, cacheRoot));
         }
 
         private static void getHeaderData(BinaryReader r, int? index, DateTime lastWriteTime, out byte[] gpData)
@@ -455,16 +485,17 @@ namespace ZipPla
             }
         }
 
-        public static bool TryGet(string cacheRoot, string fileName, Size requiredSize, bool letterBox, out Bitmap thumbnail, out byte[] gpData, out FocusCache focusCache)
+        public static bool TryGet(string cacheRoot, string fileName, Size requiredSize, bool letterBox, out Bitmap thumbnail, out byte[] gpData, out FocusCache focusCache, DateTime? knownLastWriteTime = null)
         {
-            return TryGet(cacheRoot, fileName, -1, requiredSize, letterBox, out thumbnail, out gpData, out focusCache);
+            return TryGet(cacheRoot, fileName, -1, requiredSize, letterBox, out thumbnail, out gpData, out focusCache, knownLastWriteTime);
         }
 
         /// <summary>focusCache には、ファイルにあった注目点の記録が入る。ファイルがない・合わないときは空（あとで計算した注目点を追記するのに使う）</summary>
-        public static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out byte[] gpData, out FocusCache focusCache)
+        /// <param name="knownLastWriteTime">ZipPla CE: 呼び出し側で元のファイルの更新日時（ローカル時刻）を取ってあれば渡す</param>
+        public static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out byte[] gpData, out FocusCache focusCache, DateTime? knownLastWriteTime = null)
         {
             focusCache = new FocusCache(cacheRoot, fileName, index);
-            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out Fraction dummy, true, out gpData, focusCache);
+            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out Fraction dummy, true, out gpData, focusCache, knownLastWriteTime);
         }
 
         public static bool TryGet(string cacheRoot, string fileName, Size requiredSize, bool letterBox, out Bitmap thumbnail, out byte[] gpData)
@@ -478,35 +509,32 @@ namespace ZipPla
             return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out dummy, true, out gpData);
         }
 
-        public static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out Fraction pixelRatio, out byte[] gpData)
+        public static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out Fraction pixelRatio, out byte[] gpData, DateTime? knownLastWriteTime = null)
         {
-            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out pixelRatio, false, out gpData);
+            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out pixelRatio, false, out gpData, focusCache: null, knownLastWriteTime: knownLastWriteTime);
         }
 
         private static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out Fraction pixelRatio, bool pixelRatioMustBe1, out byte[] gpData)
         {
-            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out pixelRatio, pixelRatioMustBe1, out gpData, focusCache: null);
+            return TryGet(cacheRoot, fileName, index, requiredSize, letterBox, out thumbnail, out pixelRatio, pixelRatioMustBe1, out gpData, focusCache: null, knownLastWriteTime: null);
         }
 
-        private static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out Fraction pixelRatio, bool pixelRatioMustBe1, out byte[] gpData, FocusCache focusCache)
+        private static bool TryGet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, out Bitmap thumbnail, out Fraction pixelRatio, bool pixelRatioMustBe1, out byte[] gpData, FocusCache focusCache, DateTime? knownLastWriteTime)
         {
             thumbnail = null;
             gpData = null;
             pixelRatio = 0;
 
-            var ads = cacheRoot == AlternateDataStream;
-            var cachePath = ads ? null : GetCachePath(fileName, cacheRoot);
-            if (ads && !NTFSMultiStream.Exists(fileName, STREAM_NAME) || !ads && !File.Exists(cachePath))
-            {
-                return false;
-            }
             try
             {
-                var lastWriteTime = File.GetLastWriteTime(fileName);
+                DateTime lastWriteTime;
                 byte[] all;
-                using (var s = ads ? new NTFSMultiStream(fileName, STREAM_NAME, FileAccess.Read) : new FileStream(cachePath, FileMode.Open, FileAccess.Read) as Stream)
+                // ZipPla CE: 存在確認と開き直しを 1 回の CreateFile にする
+                using (var s = OpenCacheForRead(cacheRoot, fileName))
                 {
-                    all = ReadAllBytes(s); // 1 回で読む（シークのたびに読み直さない）
+                    if (s == null) return false;
+                    lastWriteTime = knownLastWriteTime ?? File.GetLastWriteTime(fileName);
+                    all = FastFile.ReadAll(s); // 1 回で読む（シークのたびに読み直さない）
                 }
                 using (var s = new MemoryStream(all, writable: false))
                 using (var r = new BinaryReader(s))
@@ -551,8 +579,10 @@ namespace ZipPla
                             !letterBox && width >= requiredWidthWithMargin && height >= requiredHeightWithMargin
                             ))
                         {
-                            var buf = r.ReadBytes(length);
-                            thumbnail = LoadCacheImage(buf); // JPEG（P4）と JPEG XR（従来）の両方を読む
+                            if (s.Position + length > all.Length) return false;
+                            // ZipPla CE: 読んだ配列の中をそのまま渡す（ReadBytes で写さない）
+                            thumbnail = LoadCacheImage(all, (int)s.Position, length); // JPEG（P4）と JPEG XR（従来）の両方を読む
+                            s.Seek(length, SeekOrigin.Current);
                             pixelRatio = new Fraction(numerator, denominator);
                             if (focusCache == null) break; // 注目点の記録が要らなければ後ろは読まない
                         }
@@ -574,21 +604,6 @@ namespace ZipPla
                 }
                 return false;
             }
-        }
-
-        private static byte[] ReadAllBytes(Stream s)
-        {
-            var length = (int)s.Length;
-            var all = new byte[length];
-            var offset = 0;
-            while (offset < length)
-            {
-                var n = s.Read(all, offset, length - offset);
-                if (n <= 0) break;
-                offset += n;
-            }
-            if (offset != length) Array.Resize(ref all, offset);
-            return all;
         }
 
         // フォルダ方式でサムネイルを作るたびに、以前の ADS 方式で残ったキャッシュを消していた（ストリームの存在確認が毎回 0.1〜0.3ms）。
@@ -907,20 +922,23 @@ namespace ZipPla
             return TrySet(cachRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, 1, gpData, getBiggest: false,
                 biggestBitmap: out dummy, biggestBitmapPixelRatio: out dummy2);
         }
-        public static bool TrySet(string cachRoot, string fileName, int index, Size requiredSize, bool letterBox, bool fullSizeCache, Bitmap thumbnail, byte[] gpData, out Bitmap biggestBitmap)
+        /// <param name="knownLastWriteTime">ZipPla CE: 元のファイルを読み始める前に取った更新日時（ローカル時刻）。
+        /// 書くときに変わっていたら書かない（読んでいる途中で保存されたファイルの古い画像に、新しい日時を付けないため）。
+        /// null ならここで取る（以前の動作）</param>
+        public static bool TrySet(string cachRoot, string fileName, int index, Size requiredSize, bool letterBox, bool fullSizeCache, Bitmap thumbnail, byte[] gpData, out Bitmap biggestBitmap, DateTime? knownLastWriteTime = null)
         {
             Fraction dummy;
             return TrySet(cachRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, 1, gpData, getBiggest: true,
-                biggestBitmap: out biggestBitmap, biggestBitmapPixelRatio: out dummy);
+                biggestBitmap: out biggestBitmap, biggestBitmapPixelRatio: out dummy, knownLastWriteTime: knownLastWriteTime);
         }
         public static bool TrySet(string cachRoot, string fileName, int index, Size requiredSize, bool letterBox, bool fullSizeCache, Bitmap thumbnail,
-            Fraction pixelRatio, byte[] gpData, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio)
+            Fraction pixelRatio, byte[] gpData, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio, DateTime? knownLastWriteTime = null)
         {
             return TrySet(cachRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, pixelRatio, gpData, getBiggest: true,
-                biggestBitmap: out biggestBitmap, biggestBitmapPixelRatio: out biggestBitmapPixelRatio);
+                biggestBitmap: out biggestBitmap, biggestBitmapPixelRatio: out biggestBitmapPixelRatio, knownLastWriteTime: knownLastWriteTime);
         }
         private static bool TrySet(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, bool fullSizeCache, Bitmap thumbnail,
-            Fraction pixelRatio, byte[] gpData, bool getBiggest, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio)
+            Fraction pixelRatio, byte[] gpData, bool getBiggest, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio, DateTime? knownLastWriteTime = null)
         {
             if (getBiggest)
             {
@@ -933,7 +951,7 @@ namespace ZipPla
                     return TrySetCore(cacheRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, pixelRatio, gpData, getBiggest: true,
                         biggestBitmap: out biggestBitmap, biggestBitmapPixelRatio: out biggestBitmapPixelRatio, pending: null);
                 }
-                return TrySetDeferred(cacheRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, pixelRatio, gpData, out biggestBitmap, out biggestBitmapPixelRatio);
+                return TrySetDeferred(cacheRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, pixelRatio, gpData, out biggestBitmap, out biggestBitmapPixelRatio, knownLastWriteTime);
             }
             return TrySetCore(cacheRoot, fileName, index, requiredSize, letterBox, fullSizeCache, thumbnail, pixelRatio, gpData, getBiggest, out biggestBitmap, out biggestBitmapPixelRatio, pending: null);
         }
@@ -961,7 +979,7 @@ namespace ZipPla
         }
 
         private static bool TrySetDeferred(string cacheRoot, string fileName, int index, Size requiredSize, bool letterBox, bool fullSizeCache, Bitmap thumbnail,
-            Fraction pixelRatio, byte[] gpData, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio)
+            Fraction pixelRatio, byte[] gpData, out Bitmap biggestBitmap, out Fraction biggestBitmapPixelRatio, DateTime? knownLastWriteTime)
         {
             if (pixelRatio == 0) pixelRatio = 1;
             biggestBitmap = null;
@@ -981,7 +999,7 @@ namespace ZipPla
                 if (cacheRoot == AlternateDataStream && SupportADSSize(fileName, checkNew: false) - ((4 + 8 + 4 + 4) + dataLength) <= 0) return false;
                 if (!GetResizedInfo(requiredSize, letterBox, thumbnail.Size, pixelRatio, fullSizeCache, out var resizedSize, out var resizedPixelRatio)) return false;
                 var maxSizeIndex = resizedSize.Length - 1;
-                var expectedLastWriteTime = File.GetLastWriteTime(fileName); // フォルダでも取れる
+                var expectedLastWriteTime = knownLastWriteTime ?? File.GetLastWriteTime(fileName); // フォルダでも取れる
                 var maxSize = resizedSize[maxSizeIndex];
                 biggest = BitmapResizer.CreateNew(thumbnail, maxSize.Width, maxSize.Height);
                 copy = DeepCopy(biggest);
@@ -1035,17 +1053,20 @@ namespace ZipPla
             {
                 var ads = cacheRoot == AlternateDataStream;
                 var cachePath = ads ? null : GetCachePath(fileName, cacheRoot);
-                if (ads ? !NTFSMultiStream.Exists(fileName, STREAM_NAME) : !File.Exists(cachePath)) return;
-                // ZipPla CE: 属性・フォルダか・更新日時を 1 回の問い合わせで取る（K37。K34 と同じ）
-                var info = new FileInfo(fileName); // フォルダでも属性と更新日時は取れる
-                var attributes = info.Attributes;
-                if ((int)attributes == -1) return;
-                var isFile = (attributes & FileAttributes.Directory) == 0;
-                var lastWriteTime = info.LastWriteTime;
+                FileAttributes attributes;
+                bool isFile;
+                DateTime lastWriteTime;
                 byte[] all;
-                using (var s = ads ? new NTFSMultiStream(fileName, STREAM_NAME, FileAccess.Read) : new FileStream(cachePath, FileMode.Open, FileAccess.Read) as Stream)
+                using (var s = OpenCacheForRead(cacheRoot, fileName)) // ZipPla CE: 存在確認を兼ねる
                 {
-                    all = ReadAllBytes(s);
+                    if (s == null) return;
+                    // ZipPla CE: 属性・フォルダか・更新日時を 1 回の問い合わせで取る（K37。K34 と同じ）
+                    var info = new FileInfo(fileName); // フォルダでも属性と更新日時は取れる
+                    attributes = info.Attributes;
+                    if ((int)attributes == -1) return;
+                    isFile = (attributes & FileAttributes.Directory) == 0;
+                    lastWriteTime = info.LastWriteTime;
+                    all = FastFile.ReadAll(s);
                 }
                 byte[] newBytes;
                 using (var s = new MemoryStream(all, writable: false))
@@ -1093,10 +1114,8 @@ namespace ZipPla
                         if (current != lastWriteTime) return; // 元ファイルが変わった
                         try
                         {
-                            if (NTFSMultiStream.Exists(fileName, STREAM_NAME))
-                            {
-                                try { NTFSMultiStream.Delete(fileName, STREAM_NAME); } catch { }
-                            }
+                            // ZipPla CE: あることは読んだときに分かっているので、存在確認をせずに消す
+                            try { NTFSMultiStream.Delete(fileName, STREAM_NAME); } catch { }
                             // ZipPla CE: ハンドルで元ファイルの更新日時が変わらないようにして書く（K37。K34 と同じ）
                             NTFSMultiStream.WriteFile(fileName, STREAM_NAME, newBytes, preserveTimes: true);
                             leftoverAdsChecked.TryRemove(fileName, out var dummy);
@@ -1115,10 +1134,7 @@ namespace ZipPla
                 }
                 else
                 {
-                    using (var fileStream = new FileStream(cachePath, FileMode.Create, FileAccess.Write))
-                    {
-                        fileStream.Write(newBytes, 0, newBytes.Length);
-                    }
+                    WriteCacheFile(cachePath, newBytes, newBytes.Length);
                 }
             }
             catch { }
@@ -1485,7 +1501,7 @@ namespace ZipPla
                     }
                     else
                     {
-                        isFile = File.Exists(fileName);
+                        isFile = true; // ZipPla CE: 書く直前に更新日時と一緒に 1 回の問い合わせで決める
                     }
 
                     // 大きい方から順番に縮小していく
@@ -1565,8 +1581,20 @@ namespace ZipPla
 
                             // できるだけ直前の更新日時を取得
                             DateTime lastWriteTime;
-                            if (isFile) lastWriteTime = File.GetLastWriteTime(fileName);
-                            else lastWriteTime = Directory.GetLastWriteTime(fileName);
+                            if (ads)
+                            {
+                                if (isFile) lastWriteTime = File.GetLastWriteTime(fileName);
+                                else lastWriteTime = Directory.GetLastWriteTime(fileName);
+                            }
+                            else
+                            {
+                                // ZipPla CE: 以前は File.Exists と GetLastWriteTime の 2 回問い合わせていた
+                                var info = new FileInfo(fileName); // フォルダでも属性と更新日時は取れる
+                                var attributes = info.Attributes;
+                                if ((int)attributes == -1) throw new FileNotFoundException(null, fileName);
+                                isFile = (attributes & FileAttributes.Directory) == 0;
+                                lastWriteTime = info.LastWriteTime;
+                            }
                             if (ads)
                             {
                                 if (lastWriteTime != lastWriteTime0) throw new Exception(); // biggestBitmap などの処理があるので例外を投げる
@@ -1632,24 +1660,21 @@ namespace ZipPla
 
                                 // 既に存在する場合、そのまま上書きすると Changed イベントが１回多く発生する
                                 // 削除ではイベントは何も発生しない
-                                if (NTFSMultiStream.Exists(fileName, STREAM_NAME))
+                                // ZipPla CE: 存在確認をせずに消す（なければ失敗するだけ。CreateFile が 1 回減る）
+                                try
                                 {
-                                    try
-                                    {
-                                        NTFSMultiStream.Delete(fileName, STREAM_NAME);
-                                    }
-                                    catch { }
+                                    NTFSMultiStream.Delete(fileName, STREAM_NAME);
                                 }
+                                catch { }
 
                                 editFile(fileName, 
                                 action: () =>
                                 {
                                     try
                                     {
-                                        var buf = new byte[memoryStream.Length];
-                                        memoryStream.Read(buf, 0, buf.Length);
-                                        // ZipPla CE: ADS のハンドルで元ファイルの更新日時が変わらないようにして書く（K34）
-                                        result = NTFSMultiStream.WriteFile(fileName, STREAM_NAME, buf, preserveTimes: true);
+                                        // ZipPla CE: ADS のハンドルで元ファイルの更新日時が変わらないようにして書く（K34）。
+                                        // MemoryStream の中の配列をそのまま渡す（写しを作らない）
+                                        result = NTFSMultiStream.WriteFile(fileName, STREAM_NAME, memoryStream.GetBuffer(), (int)memoryStream.Length, preserveTimes: true);
                                         leftoverAdsChecked.TryRemove(fileName, out var dummy);
                                     }
                                     finally
@@ -1678,11 +1703,7 @@ namespace ZipPla
                             else // ファイルに保存
                             {
                                 var cachePath = GetCachePath(fileName, cacheRoot);
-                                CreateDirectoryWithItsParents(Path.GetDirectoryName(cachePath));
-                                using (var fileStream = new FileStream(cachePath, FileMode.Create, FileAccess.Write))
-                                {
-                                    memoryStream.CopyTo(fileStream);
-                                }
+                                WriteCacheFile(cachePath, memoryStream.GetBuffer(), (int)memoryStream.Length);
                             }
                             return true;
                         }
