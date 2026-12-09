@@ -697,6 +697,7 @@ namespace ZipPla
             ReducedDecodedArray = new bool[EntryArray.Length];
             LayoutSourceSizeArray = new Size[EntryArray.Length];
             KeptAfterResizeArray = new bool[EntryArray.Length];
+            hoverKeptPages.Clear(); // 本や表示サイズが変わったら、ホバーで持っていたページの番号は使わない（V8）
             ViewSize = FullScreen_pseudoFullScreen ? Screen.FromControl(this).Bounds.Size : PseudoMaximized ? PseudoMaximizedSize : ViewerForm_SizeChanged_pbBoundsMemoryForMinimize.Size;
             RestorePagesWithSameResizedSize(sameBook: reload && !hadNextData && !updateOriginal);
             SetBackgroundMode();

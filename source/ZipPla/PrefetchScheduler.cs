@@ -75,11 +75,64 @@ namespace ZipPla
         /// 読み込んだページを捨てるか。表示から DiscardRange より離れていて、シークバー上のカーソルの近くでもないページ。
         /// シークバーのドラッグ中も捨てる（離すまで待つと、通過したページの縮小画像がたまって最大メモリが 154→564MB に増えた。V24）
         /// </summary>
-        public static bool ShouldDiscard(int page, int currentPage, int pagesInWindow, bool onTrackbar, int centerValue)
+        public static bool ShouldDiscard(int page, int currentPage, int pagesInWindow, bool onTrackbar, int centerValue, HoverKeptPages hoverKept = null)
         {
             var current = Math.Max(0, currentPage);
             return !IsInRange(page, current, DiscardRange, pagesInWindow) &&
-                !(onTrackbar && IsInRange(page, centerValue, HoverRange(pagesInWindow), pagesInWindow));
+                !(onTrackbar && IsInRange(page, centerValue, HoverRange(pagesInWindow), pagesInWindow)) &&
+                !(hoverKept != null && hoverKept.Contains(page));
+        }
+
+        /// <summary>
+        /// ZipPla CE: シークバーのホバーで読んだページを、カーソルが離れても最近の 2 か所分だけ捨てずに持つ（V8）。
+        /// 以前はカーソルがシークバーから出るとすぐ捨てていて、表示から DiscardRange より離れた場所を行き来すると、そのたびに書庫から読み直していた。
+        /// ページを移ったら（ホバーでの行き来が終わったら）持たない
+        /// </summary>
+        internal sealed class HoverKeptPages
+        {
+            private readonly LinkedList<int> pages = new LinkedList<int>(); // 先頭が新しい
+            private readonly Dictionary<int, LinkedListNode<int>> nodes = new Dictionary<int, LinkedListNode<int>>();
+            private int lastCurrentPage = int.MinValue;
+
+            public int Count => nodes.Count;
+
+            public bool Contains(int page) => nodes.ContainsKey(page);
+
+            /// <summary>持つページ数の上限。ホバー 1 か所で近くとみなす範囲（表示中の枚数＋前後の HoverRange）の 2 か所分</summary>
+            public static int Limit(int pagesInWindow) => (Math.Max(1, pagesInWindow) + HoverRange(pagesInWindow) * 2) * 2;
+
+            public void Clear()
+            {
+                pages.Clear();
+                nodes.Clear();
+            }
+
+            /// <summary>SetBackgroundMode のたびに呼ぶ。シークバーの上ならカーソルの近くのページを新しい側に足し、上限を超えた古いページを外す</summary>
+            public void Update(int length, int currentPage, int pagesInWindow, bool onTrackbar, int centerValue, bool dragging)
+            {
+                if (onTrackbar)
+                {
+                    var hoverRange = HoverRange(pagesInWindow);
+                    var start = Math.Max(0, centerValue - hoverRange);
+                    var stop = Math.Min(length, centerValue + Math.Max(1, pagesInWindow) + hoverRange);
+                    for (var i = start; i < stop; i++)
+                    {
+                        if (nodes.TryGetValue(i, out var node)) pages.Remove(node);
+                        nodes[i] = pages.AddFirst(i);
+                    }
+                    var limit = Limit(pagesInWindow);
+                    while (pages.Count > limit)
+                    {
+                        nodes.Remove(pages.Last.Value);
+                        pages.RemoveLast();
+                    }
+                }
+                else if (!dragging && nodes.Count > 0 && lastCurrentPage != currentPage)
+                {
+                    Clear();
+                }
+                lastCurrentPage = currentPage;
+            }
         }
 
         /// <summary>読み込みの優先度。0: 表示中、1: 次の見開き、2: 前の見開き、3: それ以外</summary>

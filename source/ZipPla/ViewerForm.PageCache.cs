@@ -588,6 +588,9 @@ namespace ZipPla
 
         private int SetBackgroundMode_CallCount = 0;
 
+        // シークバーのホバーで読んだページのうち、カーソルが離れても捨てずに持つもの（V8。UI スレッドだけで触る）
+        private readonly PrefetchScheduler.HoverKeptPages hoverKeptPages = new PrefetchScheduler.HoverKeptPages();
+
         // 読み込む順番を作り直し、表示から離れたページを捨てる（順番と捨てる範囲は PrefetchScheduler）
         private void SetBackgroundMode()
         {
@@ -604,9 +607,12 @@ namespace ZipPla
             // 表示中のページの前後と、トラックバー上のカーソル位置の近くだけを読む
             var order = PrefetchScheduler.GetLoadOrder(length, cPage, pagesInWindow, onTrackbar, centerValue);
 
+            // ホバーで読んだページは、カーソルが離れても最近の 2 か所分は捨てない（V8）
+            hoverKeptPages.Update(length, cPage, pagesInWindow, onTrackbar, centerValue, SeekBarDragging);
+
             for (var i = 0; i < length; i++)
             {
-                if (ResizedImageArray[i] != null && PrefetchScheduler.ShouldDiscard(i, cPage, pagesInWindow, onTrackbar, centerValue))
+                if (ResizedImageArray[i] != null && PrefetchScheduler.ShouldDiscard(i, cPage, pagesInWindow, onTrackbar, centerValue, hoverKeptPages))
                 {
                     DiscardLoadedPage(i);
                 }
