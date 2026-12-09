@@ -38,53 +38,86 @@ namespace ZipPla
             var rowStart = Math.Max(0, Math.Min(sh - 1, (int)Math.Floor(y0)));
             var rowEnd = Math.Max(0, Math.Min(sh - 1, (int)Math.Ceiling(y0 + srcRect.Height) - 1));
 
+            var rows = rowEnd - rowStart + 1;
+
+            // 横方向の重みの表（K41）。出力の列 x は colFirst[x]〜colFirst[x + 1] - 1 の（元の画素のバイト位置, 重み）を使う。
+            // 以前は元画像の行ごとに同じ重みを Floor・Min・Max で計算し直していた。式と足す順番は同じなので、結果はビット単位で変わらない
+            var colFirst = new int[dw + 1];
+            var capacity = dw * ((int)Math.Ceiling(sx) + 2);
+            var colOffset = new int[capacity];
+            var colWeight = new float[capacity];
+            var n = 0;
+            for (var x = 0; x < dw; x++)
+            {
+                colFirst[x] = n;
+                var a = x0 + x * sx;
+                var b = a + sx;
+                var i0 = (int)Math.Floor(a);
+                var i1 = (int)Math.Ceiling(b) - 1;
+                for (var i = i0; i <= i1; i++)
+                {
+                    var w = Math.Min(b, i + 1) - Math.Max(a, i);
+                    if (w <= 0) continue;
+                    var ci = i < 0 ? 0 : i >= sw ? sw - 1 : i;
+                    if (n == colOffset.Length)
+                    {
+                        Array.Resize(ref colOffset, n * 2);
+                        Array.Resize(ref colWeight, n * 2);
+                    }
+                    colOffset[n] = ci * srcBpp;
+                    colWeight[n] = w;
+                    n++;
+                }
+            }
+            colFirst[dw] = n;
+
             var sData = src.LockBits(new Rectangle(0, 0, sw, sh), ImageLockMode.ReadOnly, srcPf);
             try
             {
                 // 横方向: 必要な行ごとに dw 個の画素へ
-                var rows = rowEnd - rowStart + 1;
                 var hBuf = new float[rows * dw * 3];
                 var sStride = sData.Stride;
-                for (var r = 0; r < rows; r++)
+                fixed (int* pFirst = colFirst, pOffset = colOffset)
+                fixed (float* pWeight = colWeight, pH = hBuf)
                 {
-                    var srow = (byte*)sData.Scan0 + (long)(rowStart + r) * sStride;
-                    var o = r * dw * 3;
-                    for (var x = 0; x < dw; x++)
+                    for (var r = 0; r < rows; r++)
                     {
-                        var a = x0 + x * sx;
-                        var b = a + sx;
-                        float s0 = 0, s1 = 0, s2 = 0;
-                        var i0 = (int)Math.Floor(a);
-                        var i1 = (int)Math.Ceiling(b) - 1;
-                        for (var i = i0; i <= i1; i++)
-                        {
-                            var w = Math.Min(b, i + 1) - Math.Max(a, i);
-                            if (w <= 0) continue;
-                            var ci = i < 0 ? 0 : i >= sw ? sw - 1 : i;
-                            var p = srow + ci * srcBpp;
-                            if (gray8) { var v = p[0] * w; s0 += v; s1 += v; s2 += v; }
-                            else { s0 += p[0] * w; s1 += p[1] * w; s2 += p[2] * w; }
-                        }
-                        hBuf[o + x * 3] = s0 / sx;
-                        hBuf[o + x * 3 + 1] = s1 / sx;
-                        hBuf[o + x * 3 + 2] = s2 / sx;
-                    }
-                }
-
-                // 縦方向
-                var dData = dst.LockBits(dstRect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
-                try
-                {
-                    for (var y = 0; y < dh; y++)
-                    {
-                        var a = y0 + y * sy;
-                        var b = a + sy;
-                        var j0 = (int)Math.Floor(a);
-                        var j1 = (int)Math.Ceiling(b) - 1;
-                        var drow = (byte*)dData.Scan0 + (long)y * dData.Stride;
+                        var srow = (byte*)sData.Scan0 + (long)(rowStart + r) * sStride;
+                        var h = pH + r * dw * 3;
                         for (var x = 0; x < dw; x++)
                         {
                             float s0 = 0, s1 = 0, s2 = 0;
+                            var k1 = pFirst[x + 1];
+                            if (gray8)
+                            {
+                                for (var k = pFirst[x]; k < k1; k++) { var v = srow[pOffset[k]] * pWeight[k]; s0 += v; s1 += v; s2 += v; }
+                            }
+                            else
+                            {
+                                for (var k = pFirst[x]; k < k1; k++) { var p = srow + pOffset[k]; var w = pWeight[k]; s0 += p[0] * w; s1 += p[1] * w; s2 += p[2] * w; }
+                            }
+                            h[x * 3] = s0 / sx;
+                            h[x * 3 + 1] = s1 / sx;
+                            h[x * 3 + 2] = s2 / sx;
+                        }
+                    }
+                }
+
+                // 縦方向: 出力の行ごとに、使う元の行を重みを掛けて足す（出力の画素ごとに見れば、足す順番は以前と同じ）
+                var dData = dst.LockBits(dstRect, ImageLockMode.WriteOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    var rowLength = dw * 3;
+                    var acc = new float[rowLength];
+                    fixed (float* pH = hBuf, pAcc = acc)
+                    {
+                        for (var y = 0; y < dh; y++)
+                        {
+                            var a = y0 + y * sy;
+                            var b = a + sy;
+                            var j0 = (int)Math.Floor(a);
+                            var j1 = (int)Math.Ceiling(b) - 1;
+                            for (var t = 0; t < rowLength; t++) pAcc[t] = 0;
                             for (var j = j0; j <= j1; j++)
                             {
                                 var w = Math.Min(b, j + 1) - Math.Max(a, j);
@@ -92,12 +125,11 @@ namespace ZipPla
                                 var cj = j < 0 ? 0 : j >= sh ? sh - 1 : j;
                                 var r = cj - rowStart;
                                 if (r < 0) r = 0; else if (r >= rows) r = rows - 1;
-                                var o = (r * dw + x) * 3;
-                                s0 += hBuf[o] * w; s1 += hBuf[o + 1] * w; s2 += hBuf[o + 2] * w;
+                                var h = pH + r * rowLength;
+                                for (var t = 0; t < rowLength; t++) pAcc[t] += h[t] * w;
                             }
-                            drow[x * 3] = ToByte(s0 / sy);
-                            drow[x * 3 + 1] = ToByte(s1 / sy);
-                            drow[x * 3 + 2] = ToByte(s2 / sy);
+                            var drow = (byte*)dData.Scan0 + (long)y * dData.Stride;
+                            for (var t = 0; t < rowLength; t++) drow[t] = ToByte(pAcc[t] / sy);
                         }
                     }
                 }
