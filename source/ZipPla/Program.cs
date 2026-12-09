@@ -231,6 +231,7 @@ namespace ZipPla
 #if PERFLOG
             StartupTrace("Main 開始");
 #endif
+            PerfLog.StartExceptionStats();
 
             if (NgenManager.CommandLineAcceptor("ZipPla", rawCommands, out var exitCode))
             {

@@ -11,7 +11,7 @@
 #   -NoTurboJpeg なら入れない（JPEG は従来どおり GDI+・WIC で読む）。
 # - lvresize.dll（縮小のネイティブ版）は、取り出したコミットの source\native\lvresize から tools\build-lvresize.ps1 でビルドして入れる
 #   （Visual Studio の C++ ビルドツールが必要）。-NoLvResize なら入れない（縮小は C# の版で描く）。
-# - 入れるもの: ZipPla.exe、ZipPla.exe.config、libwebp の DLL、turbojpeg.dll、lvresize.dll、license\、README.txt（このスクリプトが作る）
+# - 入れるもの: ZipPla.exe、ZipPla.exe.config、ZipPla.XmlSerializers.dll、libwebp の DLL、turbojpeg.dll、lvresize.dll、license\、README.txt（このスクリプトが作る）
 # - 入れないもの: ffmpeg.exe（GPL 版で大きい）、7z.dll、config.xml などの実行時に作られるファイル
 # - AGPL のため、配布する版のソースが公開リポジトリから取れるようにすること（タグを付けて push する）。
 param(
@@ -93,6 +93,9 @@ try {
     # 配布フォルダを組み立てる
     New-Item -ItemType Directory -Force $stage | Out-Null
     foreach ($f in "ZipPla.exe", "ZipPla.exe.config") { Copy-Item (Join-Path $buildOut $f) $stage }
+    # 設定の XmlSerializer を事前に生成したもの（csproj の GenerateConfigSerializers。SDK の sgen.exe がない環境では作られない）
+    $xmlSer = Join-Path $buildOut "ZipPla.XmlSerializers.dll"
+    if (Test-Path $xmlSer) { Copy-Item $xmlSer $stage } else { Write-Output "注意: ZipPla.XmlSerializers.dll がありません（起動が少し遅くなるだけ）" }
     if (-not $NoWebP) { foreach ($f in $webpNames) { Copy-Item (Join-Path $WebPDir $f) $stage } }
     Copy-Item (Join-Path $wt "license") (Join-Path $stage "license") -Recurse
     if (-not $NoLvResize) {

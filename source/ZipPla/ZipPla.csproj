@@ -2903,6 +2903,16 @@
     <Content Include="Properties\readme.txt" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- ZipPla CE: カタログの設定クラスの XmlSerializer を事前に生成する（ZipPla.XmlSerializers.dll）。
+       ないと起動のたびに実行時にシリアライザのコードを生成していて、設定の読み込みがそれを待っていた（起動が 10〜18ms 遅い）。
+       ViewerFormConfig は CatalogForm と同じ名前の入れ子の型（MouseGestureCommand）を持ち、1 つのアセンブリに入れられないので含めない（実行時に生成する）。
+       exe と合わない古い DLL は XmlSerializer が無視するので、置き忘れても誤動作はしない -->
+  <Target Name="GenerateConfigSerializers" AfterTargets="CopyFilesToOutputDirectory" Inputs="$(TargetPath)" Outputs="$(OutDir)$(AssemblyName).XmlSerializers.dll" Condition="Exists('$(TargetFrameworkSDKToolsDirectory)sgen.exe')">
+    <Exec Command="&quot;$(TargetFrameworkSDKToolsDirectory)sgen.exe&quot; /a:&quot;$(TargetPath)&quot; /t:ZipPla.CatalogFormConfig /t:ZipPla.ColoredBookmarkConfig /t:ZipPla.GeneralConfig /t:ZipPla.ZipTagConfig /t:ZipPla.UpdateCheckConfig /force /nologo /o:&quot;$(OutDir.TrimEnd('\'))&quot;" StandardOutputImportance="low" />
+    <ItemGroup>
+      <FileWrites Include="$(OutDir)$(AssemblyName).XmlSerializers.dll" />
+    </ItemGroup>
+  </Target>
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
        Other similar extension points exist, see Microsoft.Common.targets.
   <Target Name="BeforeBuild">
