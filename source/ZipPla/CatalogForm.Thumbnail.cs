@@ -1306,11 +1306,12 @@ namespace ZipPla
                     }
 
                 }
+                // ZipPla CE: 画像の情報は、サムネイルを作る前に取る（TD-20。以前は作ったあとに取っていて、ここで例外が出ると作ったサムネイルが解放されなかった）
+                imageInfo = ImageLoader.GetImageInfo(MaxPointImage);
                 Bitmap canvas;
                 if (isZipPlaImageData)
                 {
                     var result = DoJustClipping(MaxPointImage, needToResize: true);
-                    imageInfo = ImageLoader.GetImageInfo(MaxPointImage);
                     MaxPointImage.Dispose();
                     return result;
                 }
@@ -1388,7 +1389,6 @@ namespace ZipPla
                 {
                     canvas = DoJustClipping(MaxPointImage, needToResize: true, localClipMode: localClipMode);
                 }
-                imageInfo = ImageLoader.GetImageInfo(MaxPointImage);
                 MaxPointImage.Dispose();
 
 

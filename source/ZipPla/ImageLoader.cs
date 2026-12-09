@@ -812,7 +812,10 @@ namespace ZipPla
                 Bitmap img;
                 if (ext == ".ico")
                 {
-                    img = new Bitmap(filePath);
+                    // ZipPla CE: ファイルの中身をメモリに読んでからデコードする（W16）。パスから作る Bitmap は破棄するまでファイルを開いたままにするので、
+                    // ビューアで表示している間、そのファイルを削除・名前の変更できなかった。
+                    // GDI+ は Bitmap が生きている間ストリームを読むことがあるので、MemoryStream は閉じない（OS の資源は持たない）
+                    img = new Bitmap(new MemoryStream(File.ReadAllBytes(filePath), writable: false));
                 }
                 else
                 {

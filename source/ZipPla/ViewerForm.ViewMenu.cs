@@ -409,7 +409,7 @@ namespace ZipPla
         private void virtualFoldersToolStripMenuItem_DropDownOpening(object sender, EventArgs e)
         {
             var items = virtualFoldersToolStripMenuItem.DropDownItems;
-            items.Clear();
+            Program.ClearAndDisposeItems(items); // 開くたびに作り直すので、前の項目は破棄する（TD-21）
 
             var config = new ColoredBookmarkConfig();
 
@@ -468,7 +468,7 @@ namespace ZipPla
             }
             catch (Exception ex2)
             {
-                items.Clear();
+                foreach (var item in newItems) item.Dispose(); // 追加していない項目も破棄する（TD-21）
 #if DEBUG
                 MessageBox.Show(this, ex2.ToString(), null, MessageBoxButtons.OK, MessageBoxIcon.Error);
 #else

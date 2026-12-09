@@ -1061,9 +1061,11 @@ namespace ZipPla
             return bench;
         }
 
+        // ZipPla CE: 計測は読み込みのジョブが原寸のロックを持ったまま呼ぶので、UI の処理を待たない（BeginInvoke）。
+        // Invoke で待つと、UI がその原寸のロックを待っていた場合にデッドロックになった（TD-13）
         private void ShowScalingBenchMessage(string message)
         {
-            Invoke((MethodInvoker)(() =>
+            BeginInvoke((MethodInvoker)(() =>
             {
                 MessageBox.Show(this, message, "Measurement of computation time", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }));
@@ -1097,7 +1099,7 @@ namespace ZipPla
                 $"destination:\n\t{resizedSize}\n" +
                 $"computation time:\n\t{time}\n" +
                 $"the ratio to \"BitmapScalingMode.Unspecified (Linear)\":\n\t{(double)100 * time.Ticks / time2.Ticks:F2} %";
-            Invoke(((MethodInvoker)(() =>
+            BeginInvoke(((MethodInvoker)(() => // 待たない（TD-13。ShowScalingBenchMessage と同じ）
             {
                 var res = MessageBox.Show(this, message + "\n\nAre you sure you want to copy above data to clipboard?",
                     "Measurement of computation time", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
@@ -1385,7 +1387,19 @@ namespace ZipPla
                                 if (bench) ShowScalingBenchResult(bmp, resizedSize, scalingAlgorithm, gamma, sw);
                             }
 
-                            if (ViewerMode != ViewerModeEnum.CoverSetting) ApplyPostFilter(entity, imageInfo);
+                            if (ViewerMode != ViewerModeEnum.CoverSetting)
+                            {
+                                // ZipPla CE: 表示フィルタが例外を出したら、作った縮小画像を捨てる（TD-20。以前はエラー画像に替わるだけで、縮小画像が解放されなかった）
+                                try
+                                {
+                                    ApplyPostFilter(entity, imageInfo);
+                                }
+                                catch
+                                {
+                                    entity.Dispose();
+                                    throw;
+                                }
+                            }
 
                             bmwLoadEachPage_DoWork_DEBUG_Phase = 11;
 

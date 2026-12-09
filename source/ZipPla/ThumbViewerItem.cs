@@ -53,7 +53,9 @@ namespace ZipPla
         internal static int LastScrollTick = Environment.TickCount - 10000;
         private LinkedListNode<ThumbViewerItem> queueNode = null;
         private bool loading = false;          // GetThumbnail の実行中
-        private bool loadCancelled = false;    // 実行中に範囲外になった（Clear された）
+        private bool loadCancelled = false;    // 実行中の読み込みの結果を捨てる（範囲外になった、または中身・パスが変わった）
+        private bool clearedWhileLoading = false; // 実行中に範囲外になった（Clear された。W15・TD-15）
+        private bool staleWhileLoading = false;   // 実行中に中身・パスが変わった（ResetForReload・SetPathKeepingImage）
         private bool loadFailed = false;       // 現在のパスで読み込みに失敗した（描画のたびに読み直さない）
         private bool disposed = false;
 
@@ -107,11 +109,14 @@ namespace ZipPla
         /// <summary>サムネイルの読み込みを待ち行列に入れる（表示範囲に入ったとき PaintPart から呼ばれる）</summary>
         public Task LoadAsync()
         {
-            // ZipPla CE: 読み込み中に範囲外へ出て（Clear）、終わる前に範囲へ戻った。結果を捨てずに使う（TD-15。以前は捨てる印が残ったままで、
-            // 読み込み中なので依頼もされず、次に再描画されるまで空白のままだった）
-            if (loading && loadCancelled && !disposed)
+            // ZipPla CE: 読み込み中に範囲外へ出て（Clear）、終わる前に範囲へ戻った（TD-15。以前は捨てる印が残ったままで、
+            // 読み込み中なので依頼もされず、次に再描画されるまで空白のままだった）。
+            // 中身が変わっていなければ結果を捨てずに使い、変わっていれば（ResetForReload・SetPathKeepingImage）終わったら読み直す
+            if (loading && clearedWhileLoading && !disposed)
             {
-                loadCancelled = false;
+                clearedWhileLoading = false;
+                if (staleWhileLoading) reloadAfterLoad = true;
+                else loadCancelled = false;
                 return Task.CompletedTask;
             }
             if (disposed || filePath == null || OwnerCatalog == null || loading || queueNode != null || loadFailed || Image != null)
@@ -184,6 +189,7 @@ namespace ZipPla
             if (disposed || path == null || catalog == null || Image != null) return;
             loading = true;
             loadCancelled = false;
+            clearedWhileLoading = staleWhileLoading = false;
 #if PERFLOG
             PerfTrace.ThumbnailStarted();
 #endif
@@ -258,7 +264,11 @@ namespace ZipPla
                 PerfTrace.ThumbnailCancelled();
 #endif
             }
-            if (loading) loadCancelled = true;
+            if (loading)
+            {
+                loadCancelled = true;
+                clearedWhileLoading = true; // 範囲外になったので、このあと中身が変わっても読み直さない（W15）
+            }
             reloadAfterLoad = false; // 範囲外になったので読み直さない（K21）
             // 表示範囲から外れただけなら、画像は捨てずにメモリのキャッシュへ移す（範囲に戻ったら使う、A3）
             if (!disposed && owner != null && filePath != null && image != null)
@@ -320,9 +330,11 @@ namespace ZipPla
             loadFailed = false;
             if (loading)
             {
-                // 読み込み中の結果は古い中身なので捨て、終わったら読み直す
+                // 読み込み中の結果は古い中身なので捨て、終わったら読み直す。ただし範囲外へ出ている（Clear された）なら読み直さない（W15。
+                // 以前は範囲外の項目にもサムネイルが作られて残った）。範囲に戻れば LoadAsync が読み直しを頼む
                 loadCancelled = true;
-                reloadAfterLoad = true;
+                staleWhileLoading = true;
+                reloadAfterLoad = !clearedWhileLoading;
             }
             if (filePath != null) owner?.ThumbnailMemoryCache.Remove(filePath);
             Image = null; // 描き直される
@@ -343,9 +355,10 @@ namespace ZipPla
             owner?.ThumbnailMemoryCache.Move(oldPath, newPath); // 範囲外でキャッシュに移した画像も新しいパスで使えるように
             if (loading)
             {
-                // 旧パスで読んでいる結果は LoadCoreAsync が捨てるので、終わったら新しいパスで読み直す
+                // 旧パスで読んでいる結果は LoadCoreAsync が捨てるので、終わったら新しいパスで読み直す（範囲外へ出ているなら読み直さない、W15）
                 loadCancelled = true;
-                reloadAfterLoad = true;
+                staleWhileLoading = true;
+                reloadAfterLoad = !clearedWhileLoading;
             }
         }
 

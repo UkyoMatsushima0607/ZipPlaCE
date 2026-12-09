@@ -337,6 +337,7 @@ namespace ZipPla
                 waitingProcess = null;
                 p.Kill(); // CloseWindow は隠れているプロセスには効かない。Close すると非同期であるにも関わらず内部で Dispose されてその後 WaitForExit できない。従って Kill が最善。
                 p.WaitForExit();
+                p.Dispose(); // ハンドルを閉じる（TD-16）
                 if (OpenWaitingProcess_Processing)
                 {
                     StopLookAheadProcessByProgram = true;

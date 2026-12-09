@@ -755,10 +755,19 @@ namespace ZipPla
                             var stopLookAhead = PackedImageLoader.Supports(oldPath);
                             if (stopLookAhead)
                             {
-                                StopLookAheadProcess();
+                                StopLookAheadProcess(); // 待機ビューアが書庫を開いていると移動できない
+                                // カタログ自身も今の場所の書庫を開いている（FileShare.Read）ので閉じる（W23）。
+                                // 移動の成否にかかわらず、このあと leftAction が一覧を読み直してローダーを作り直す
+                                lock (loadingPackedImageLoaderLocker)
+                                {
+                                    loadingPackedImageLoader?.Dispose();
+                                    loadingPackedImageLoader = null;
+                                }
                             }
 
-                            else
+                            // ZipPla CE: 書庫のときも移動する（W23。以前は先読みを止めるだけで移動せずに成功として扱い、
+                            // 書庫の表紙の設定を外しても名前が変わらなかった）
+                            try
                             {
                                 try
                                 {
@@ -770,10 +779,12 @@ namespace ZipPla
                                     Program.FileOrDirectoryMove(oldPath, newPath);
                                 }
                             }
-
-                            if (stopLookAhead)
+                            finally
                             {
-                                PrepareLookAheadProcess();
+                                if (stopLookAhead)
+                                {
+                                    PrepareLookAheadProcess();
+                                }
                             }
 
 

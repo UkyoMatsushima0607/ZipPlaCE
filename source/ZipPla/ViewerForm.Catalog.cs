@@ -285,6 +285,9 @@ namespace ZipPla
         private void SendRequestToChangeSelectionAsync(IpcReportFromViewerToCatalog.OldAndNewString rep)
         {
             var ipc = ipcReportFromViewerToCatalog;
+            // ZipPla CE: 呼び出し元が null でないことを確かめてからここで読むまでの間に、送信のタスクが切断で null にすることがある（TD-17。
+            // 以前はそのまま null を送信のタスクに渡し、NullReferenceException がエラーダイアログになった。カタログの終了とページ送りが重なったとき）
+            if (ipc == null) return;
             lock (reportToCatalog_PendingLocker)
             {
                 reportToCatalog_PendingSelection = rep; // 古い依頼は送らずに捨てる（最新のページだけでよい）

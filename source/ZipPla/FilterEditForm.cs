@@ -507,7 +507,7 @@ namespace ZipPla
                 }
                 newItems.Add(item);
             }
-            cmsPreset.Items.Clear();
+            Program.ClearAndDisposeItems(cmsPreset.Items); // 開くたびに作り直すので、前の項目は破棄する（TD-21）
             cmsPreset.Items.AddRange(newItems.ToArray());
             cmsPreset.Show(Cursor.Position);
         }

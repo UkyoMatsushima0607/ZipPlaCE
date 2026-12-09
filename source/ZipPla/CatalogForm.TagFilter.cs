@@ -1017,7 +1017,9 @@ namespace ZipPla
             var start = items.IndexOf(thumbnailSizeBottomSeparator) + 1;
             while (items[start] != allRatiosToolStripMenuItem)
             {
+                var old = items[start];
                 items.RemoveAt(start);
+                old.Dispose(); // 作り直すので破棄する（TD-21）
             }
             var count = 0;
             setAspectRatioOption_Ratios = new double[options.Count + (allOptions == null ? 0 : allOptions.Count)];
@@ -1035,7 +1037,7 @@ namespace ZipPla
             }
             items.AddRange(copy);
             var allItems = allRatiosToolStripMenuItem.DropDownItems;
-            allItems.Clear();
+            Program.ClearAndDisposeItems(allItems); // 作り直すので破棄する（TD-21）
             if (allOptions != null)
             {
                 var toolStripItems = new ToolStripItem[allOptions.Count];

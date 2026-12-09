@@ -2748,13 +2748,13 @@
     </Compile>
     <Compile Include="ToneCurves.cs" />
     <Compile Include="ToolStripOverwriter.cs" />
-    <Compile Include="TouchLibrary\Classes.cs" />
-    <Compile Include="TouchLibrary\Core\TouchListener.cs" />
-    <Compile Include="TouchLibrary\TouchListeners.cs" />
-    <Compile Include="TouchLibrary\TouchAnalyzer.cs" />
-    <Compile Include="TouchLibrary\TouchWindow\TouchControlManager.cs" />
-    <Compile Include="TouchLibrary\TouchWindow\TouchWindowManager.cs" />
-    <Compile Include="TouchLibrary\TouchWindow\WindowTouchListener.cs" />
+    <None Include="TouchLibrary\Classes.cs" />
+    <None Include="TouchLibrary\Core\TouchListener.cs" />
+    <None Include="TouchLibrary\TouchListeners.cs" />
+    <None Include="TouchLibrary\TouchAnalyzer.cs" />
+    <None Include="TouchLibrary\TouchWindow\TouchControlManager.cs" />
+    <None Include="TouchLibrary\TouchWindow\TouchWindowManager.cs" />
+    <None Include="TouchLibrary\TouchWindow\WindowTouchListener.cs" />
     <Compile Include="ViewerFormImageFilter.cs" />
     <Compile Include="ViewerFormMakeShortcutDialog.cs">
       <SubType>Form</SubType>

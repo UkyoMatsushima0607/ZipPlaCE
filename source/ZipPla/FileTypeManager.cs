@@ -144,6 +144,7 @@ namespace ZipPla
         private const string SMALL_PREFIX = "<small>:";
         private const string LARGE_PREFIX = "<large>:";
 
+        private const int MaxCachedIcons = 1024; // 小さいアイコンで 1 個 1KB、大きいもので数 KB（TD-21）
         private static readonly Dictionary<string, Bitmap> groupIconDictionary = new Dictionary<string, Bitmap>();
         private static readonly Dictionary<string, Tuple<DateTime, Bitmap>> uniqueIconDictionary = new Dictionary<string, Tuple<DateTime, Bitmap>>();
 
@@ -247,12 +248,16 @@ namespace ZipPla
                         if (result == null) return null;
                     }
                 }
+                // ZipPla CE: キャッシュに上限を設ける（TD-21。.exe・.ico・.lnk・.url はパスごと、アイコンを持ちうるフォルダもパスごとに登録するので、
+                // 多くのフォルダを巡ると際限なく増えた）。超えたら全部外す。返したアイコンはファイル一覧が持ち続けるので Dispose せず、GC に任せる
                 if (uniqueIcon)
                 {
+                    if (uniqueIconDictionary.Count >= MaxCachedIcons) uniqueIconDictionary.Clear();
                     uniqueIconDictionary[key] = Tuple.Create(lastWriteTime, result);
                 }
                 else
                 {
+                    if (groupIconDictionary.Count >= MaxCachedIcons) groupIconDictionary.Clear();
                     groupIconDictionary[key] = result;
                 }
             }

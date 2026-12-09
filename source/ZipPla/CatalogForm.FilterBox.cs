@@ -30,8 +30,6 @@ namespace ZipPla
 {
     public partial class CatalogForm
     {
-        Graphics cbFilter_Graphic = null;
-
         private int cbLocationMinimumWidth;
 
         private void setCbFilterWidth()
@@ -40,14 +38,18 @@ namespace ZipPla
             if (WindowState == FormWindowState.Minimized) return;
 
             // 長さの調整
-            if (cbFilter_Graphic == null) cbFilter_Graphic = cbFilter.CreateGraphics();
-
             var text = cbFilter.Text;
             var start = cbFilter.SelectionStart;
             var length = cbFilter.SelectionLength;
 
-            var textWidth = TextRenderer.MeasureText(cbFilter_Graphic, text, cbFilter.Font, new Size(int.MaxValue, int.MinValue),
-                TextFormatFlags.NoPrefix).Width + cbFilter.Height * 3 / 2;
+            // ZipPla CE: Graphics は測るたびに作って閉じる（TD-21。以前は最初に作ったものを持ち続け、デバイスコンテキストを返さなかった。
+            // ハンドルが作り直されると古いウィンドウの DC のままになった）
+            int textWidth;
+            using (var g = cbFilter.CreateGraphics())
+            {
+                textWidth = TextRenderer.MeasureText(g, text, cbFilter.Font, new Size(int.MaxValue, int.MinValue),
+                    TextFormatFlags.NoPrefix).Width + cbFilter.Height * 3 / 2;
+            }
 
             var widthFromText = Math.Min(cbFilter.Width + cbLocation.Width - cbLocationMinimumWidth, Math.Max(cbFilter.MinimumSize.Width, textWidth));
             var delta = widthFromText - cbFilter.Width;

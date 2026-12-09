@@ -170,7 +170,7 @@ namespace ZipPla
             }
             finally
             {
-                bmp.UnlockBits(data);
+                if (data != null) bmp.UnlockBits(data); // null は外し済み（TD-20）
             }
             return bmp;
         }
@@ -190,9 +190,21 @@ namespace ZipPla
                 if (data != outData)
                 {
                     bmp.UnlockBits(data);
-                    if (outBitmap.PixelFormat == PixelFormat.Format8bppIndexed)
+                    // ZipPla CE: パレットの写しに失敗したら、回した画像を捨てる（TD-20。以前は回した画像が解放されず、
+                    // 呼び出し元の finally もロックを外し済みの元の画像を UnlockBits して別の例外になった）。data を null にして外し済みと伝える
+                    try
                     {
-                        outBitmap.Palette = bmp.Palette;
+                        if (outBitmap.PixelFormat == PixelFormat.Format8bppIndexed)
+                        {
+                            outBitmap.Palette = bmp.Palette;
+                        }
+                    }
+                    catch
+                    {
+                        data = null;
+                        try { outBitmap.UnlockBits(outData); } catch { }
+                        outBitmap.Dispose();
+                        throw;
                     }
                     bmp.Dispose();
                     data = outData;
