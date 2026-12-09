@@ -1002,64 +1002,30 @@ namespace ZipPla
             setTagfilterLocationIfRatingFilterVisibleChanged();
         }
 
-        private void iconToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcIcon.Visible = !tbcIcon.Visible;
-        }
+        private Dictionary<object, DataGridViewColumn> columnOfVisibilityMenuItem;
 
-        private void pageToolStripMenuItem_Click(object sender, EventArgs e)
+        // 列の表示を切り替えるメニュー 12 個の共通のハンドラー（評価の列は ratingHeaderRightClickToolStripMenuItem_Click）
+        private void columnVisibilityToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            tbcPage.Visible = !tbcPage.Visible;
-        }
-
-        private void dateCreatedToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcCreateTime.Visible = !tbcCreateTime.Visible;
-        }
-
-        private void accessTimeToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcAccessTime.Visible = !tbcAccessTime.Visible;
-        }
-
-        private void writeTimeToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcWriteTime.Visible = !tbcWriteTime.Visible;
-        }
-
-        private void sizeToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcSize.Visible = !tbcSize.Visible;
-        }
-
-        private void resolutionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcResolution.Visible = !tbcResolution.Visible;
-        }
-
-        private void ratioToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcRatio.Visible = !tbcRatio.Visible;
-        }
-
-        private void widthToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcWidth.Visible = !tbcWidth.Visible;
-        }
-
-        private void heightToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcHeight.Visible = !tbcHeight.Visible;
-        }
-
-        private void lengthToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcLength.Visible = !tbcLength.Visible;
-        }
-
-        private void fPSToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            tbcFPS.Visible = !tbcFPS.Visible;
+            if (columnOfVisibilityMenuItem == null)
+            {
+                columnOfVisibilityMenuItem = new Dictionary<object, DataGridViewColumn>
+                {
+                    { iconToolStripMenuItem, tbcIcon },
+                    { pageToolStripMenuItem, tbcPage },
+                    { dateCreatedToolStripMenuItem, tbcCreateTime },
+                    { accessTimeToolStripMenuItem, tbcAccessTime },
+                    { writeTimeToolStripMenuItem, tbcWriteTime },
+                    { sizeToolStripMenuItem, tbcSize },
+                    { resolutionToolStripMenuItem, tbcResolution },
+                    { ratioToolStripMenuItem, tbcRatio },
+                    { widthToolStripMenuItem, tbcWidth },
+                    { heightToolStripMenuItem, tbcHeight },
+                    { lengthToolStripMenuItem, tbcLength },
+                    { fPSToolStripMenuItem, tbcFPS },
+                };
+            }
+            if (columnOfVisibilityMenuItem.TryGetValue(sender, out var column)) column.Visible = !column.Visible;
         }
 
         private void letterboxToolStripMenuItem_Click(object sender, EventArgs e)
