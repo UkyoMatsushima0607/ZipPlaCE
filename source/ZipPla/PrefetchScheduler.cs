@@ -14,6 +14,10 @@ namespace ZipPla
         // 1 ページの読み込みは 10ms 前後なので、遠くへ移動したときはその場で読めば足りる
         public const int PrefetchRange = 64;
 
+        // ZipPla CE: 表示中のページより前を先読みするのはこの枚数まで。以前は前にも PrefetchRange（64 枚）読んでいて、
+        // 途中のページから開いた・跳んだときに、読み込みのスレッド・メモリ・書庫の読み出しの半分を読み終えた側に使っていた
+        public const int PrefetchBehindRange = 16;
+
         public const int DiscardRange = 96;
 
         /// <summary>center から前に range、後ろに（表示中の枚数＋range）の範囲に page が入るか</summary>
@@ -37,7 +41,7 @@ namespace ZipPla
             var orderList = new List<int>();
             for (var i = 0; i < length; i++)
             {
-                if (IsInRange(i, current, PrefetchRange, pagesInWindow) || (onTrackbar && IsInRange(i, centerValue, hoverRange, pagesInWindow))) orderList.Add(i);
+                if (IsInPrefetchRange(i, current, pagesInWindow) || (onTrackbar && IsInRange(i, centerValue, hoverRange, pagesInWindow))) orderList.Add(i);
             }
             var order = orderList.ToArray();
             var stopPage = currentPage + pagesInWindow;
@@ -47,7 +51,8 @@ namespace ZipPla
                 var bLevel = PriorityLevel(b, currentPage, stopPage, pagesInWindow);
                 if (aLevel == bLevel)
                 {
-                    return Math.Abs(a - centerValue) - Math.Abs(b - centerValue);
+                    // ZipPla CE: 同じ優先度なら、前のページは後ろのページの 2 倍の距離として扱う（読み進める側を先に読む）
+                    return weightedDistance(a, centerValue) - weightedDistance(b, centerValue);
                 }
                 else
                 {
@@ -56,6 +61,15 @@ namespace ZipPla
             });
             return order;
         }
+
+        /// <summary>ZipPla CE: 先読みの範囲（前に PrefetchBehindRange、後ろに表示中の枚数＋PrefetchRange）</summary>
+        public static bool IsInPrefetchRange(int page, int current, int pagesInWindow)
+        {
+            var spread = Math.Max(1, pagesInWindow);
+            return current - PrefetchBehindRange <= page && page < current + spread + PrefetchRange;
+        }
+
+        private static int weightedDistance(int page, int center) => page >= center ? page - center : (center - page) * 2;
 
         /// <summary>
         /// 読み込んだページを捨てるか。表示から DiscardRange より離れていて、シークバー上のカーソルの近くでもないページ。

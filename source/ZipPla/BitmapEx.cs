@@ -169,8 +169,16 @@ namespace ZipPla
             ApplyList = new Queue<Func<Bitmap, Bitmap>>[FrameCount];
         }
 
+        /// <summary>
+        /// ZipPla CE: 作ってあるフレームをそのまま持つ（列挙子で渡すと、取り出す前に Dispose されたときに捨てられなかった）
+        /// </summary>
+        private BitmapEx(Bitmap[] frames, IEnumerable<TimeSpan> delays) : this(null as IEnumerator<Bitmap>, delays)
+        {
+            for (var i = 0; i < FrameCount && i < frames.Length; i++) bitmaps[i] = frames[i];
+        }
+
         public static BitmapEx ConvertToBitmapEx(Bitmap bitmap) => bitmap as BitmapEx ??
-                new BitmapEx((new Bitmap[1] { bitmap } as IEnumerable<Bitmap>).GetEnumerator(), new TimeSpan[1] { TimeSpan.Zero });
+                new BitmapEx(new Bitmap[1] { bitmap }, new TimeSpan[1] { TimeSpan.Zero });
 
         public Bitmap GetBitmap(int index)
         {
@@ -337,7 +345,7 @@ namespace ZipPla
                 }
                 throw;
             }
-            return new BitmapEx((bitmaps as IEnumerable<Bitmap>).GetEnumerator(), Delays);
+            return new BitmapEx(bitmaps, Delays);
         }
 
         private DateTime startTime;
@@ -373,10 +381,13 @@ namespace ZipPla
         {
             if (!disposed)
             {
-                base.Dispose(disposing);
-                for (var i = 1; i < bitmaps.Length; i++)
+                // ZipPla CE: base.Dispose は BaseBitmap（= GetBitmap(0)）を Dispose するため、まだ作っていない 1 枚目を、
+                // 捨てるためだけにデコード・変換していた（ApplyToAll の変換が残っていればそれも）。作ってあるものだけを捨てる
+                for (var i = 0; i < bitmaps.Length; i++)
                 {
                     bitmaps[i]?.Dispose();
+                    bitmaps[i] = null;
+                    ApplyList[i] = null;
                 }
                 if (bitmapsPrivider != null)
                 {

@@ -17,6 +17,27 @@ namespace ZipPla
 
     public static partial class LongVectorImageResizer
     {
+        [ThreadStatic] private static ulong[] workBuffer1d;
+        [ThreadStatic] private static ulong[] workBuffer2d;
+        // これより大きいものは使い回さない（たまにしかない大きな縮小のためにメモリを持ち続けない）
+        private const int MaxReusedWorkBufferLength = 4 << 20;
+
+        private static ulong[] rentWorkBuffer(ref ulong[] cache, int size)
+        {
+            if (size > MaxReusedWorkBufferLength) return new ulong[Math.Max(1, size)];
+            var buffer = cache;
+            if (buffer == null || buffer.Length < size)
+            {
+                buffer = new ulong[Math.Max(1, size)];
+                cache = buffer;
+            }
+            else
+            {
+                Array.Clear(buffer, 0, size);
+            }
+            return buffer;
+        }
+
         // 返却値が 1 よりも小さい最大の値を返す入力値の中央は (1/π)√(6ε * n^2 / (1+n^2))
         // 四捨五入を想定すると (1/π)√(3ε * n^2 / (1+n^2))
         // n を変化させて最小値をとると n = 1 で (1/π)√((3/2)ε)
@@ -574,8 +595,12 @@ namespace ZipPla
                             else
                             {
                                 getBufferSize(out buffer1dSize, out buffer2dSize, dstRightBound, txx, txd, rx, ry);
-                                fixed (ulong* buff1d = new ulong[buffer1dSize])
-                                fixed (ulong* buff2d = new ulong[buffer2dSize])
+                                // ZipPla CE: 作業用の配列はスレッドごとに使い回す（1 回の縮小ごとに大きなオブジェクトのヒープに確保していた）。
+                                // 新しく確保したときと同じ状態にするため、使う範囲は 0 にしてから渡す
+                                var work1d = rentWorkBuffer(ref workBuffer1d, buffer1dSize);
+                                var work2d = rentWorkBuffer(ref workBuffer2d, buffer2dSize);
+                                fixed (ulong* buff1d = work1d)
+                                fixed (ulong* buff2d = work2d)
                                 {
                                     if (toLinear != null || !NativeResizer.TryCore(
                                         dstData.Scan0, 0, dstRightBound, 0, dstBottomBound, dstData.Stride, dstBytesPerPixel, dstRect.Width, dstRect.Height,

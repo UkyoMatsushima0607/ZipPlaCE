@@ -321,15 +321,10 @@ namespace ZipPla
                                 bmp2 = bmp;
                             }
 
-                            var srcData = bmp2.LockBits(rect, ImageLockMode.ReadOnly, newPixelFormat);
-                            try
-                            {
-                                NativeMethods.CopyMemory(dstData.Scan0, srcData.Scan0, dstData.Stride * dstData.Height);
-                            }
-                            finally
-                            {
-                                bmp2.UnlockBits(srcData);
-                            }
+                            // ZipPla CE: 変換先として dst のバッファを渡し、GDI+ に直接変換させる（UserInputBuffer）。
+                            // 以前は GDI+ が変換した一時バッファ（原寸の大きさ）を作らせてから dst に写していた
+                            var srcData = bmp2.LockBits(rect, ImageLockMode.ReadOnly | ImageLockMode.UserInputBuffer, newPixelFormat, dstData);
+                            bmp2.UnlockBits(srcData);
                         }
                         finally
                         {

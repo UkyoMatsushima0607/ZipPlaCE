@@ -803,7 +803,8 @@ namespace ZipPla
             {
                 var sizeChanged = getNeedToResizeImage(binding, bindingModeField);
                 ChangeBindingModeCore(binding, redraw: !sizeChanged);
-                if (sizeChanged) Reload(force: true);
+                // ZipPla CE: 縮小後の大きさが変わらないページ（見開きの縦長のページなど）の縮小画像は残す（V4 と同じ。以前はすべて書庫から読み直していた）
+                if (sizeChanged) Reload(force: true, keepSameSizePages: true);
                 ShowViewSettingHint();
             }
             
@@ -853,7 +854,7 @@ namespace ZipPla
             }
             else
             {
-                Reload(force: true);
+                Reload(force: true, keepSameSizePages: true); // ZipPla CE: 大きさが変わらないページは残す
             }
         }
 
@@ -872,7 +873,7 @@ namespace ZipPla
             }
             else
             {
-                Reload(force: true);
+                Reload(force: true, keepSameSizePages: true); // ZipPla CE: 大きさが変わらないページは残す
             }
         }
 
