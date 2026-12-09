@@ -421,6 +421,15 @@ namespace SevenZipExtractor
 
         public uint Read(IntPtr data, uint size)
         {
+            // ZipPla CE: an archive in memory (archive in archive, on-memory mode) is copied straight from its array, not via the transfer buffer
+            if (this.BaseStream is MemoryStream ms && ms.TryGetBuffer(out var segment))
+            {
+                var position = ms.Position;
+                var available = Math.Max(0, Math.Min((long) size, segment.Count - position));
+                if (available > 0) Marshal.Copy(segment.Array, segment.Offset + (int) position, data, (int) available);
+                ms.Position = position + available;
+                return (uint) available;
+            }
             var buffer = this.GetTransferBuffer((int) size);
             var read = this.BaseStream.Read(buffer, 0, (int) size);
             if (read > 0) Marshal.Copy(buffer, 0, data, read);
@@ -518,6 +527,24 @@ namespace SevenZipExtractor
 
         public int Write(IntPtr data, uint size, IntPtr processedSize)
         {
+            // ZipPla CE: the extraction target is always a MemoryStream; copy the data of 7z.dll straight into its array.
+            // It used to be copied into a transfer buffer (allocated per entry, on the LOH over 85 KB) and then again into the MemoryStream
+            if (this.BaseStream is MemoryStream ms && ms.TryGetBuffer(out _))
+            {
+                var position = ms.Position;
+                var end = position + size;
+                if (end > ms.Length) ms.SetLength(end);
+                if (ms.TryGetBuffer(out var segment))
+                {
+                    Marshal.Copy(data, segment.Array, segment.Offset + (int) position, (int) size);
+                    ms.Position = end;
+                    if (processedSize != IntPtr.Zero)
+                    {
+                        Marshal.WriteInt32(processedSize, (int) size);
+                    }
+                    return 0;
+                }
+            }
             var buffer = this.GetTransferBuffer((int) size);
             Marshal.Copy(data, buffer, 0, (int) size);
             this.BaseStream.Write(buffer, 0, (int) size);

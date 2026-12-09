@@ -21,12 +21,19 @@ namespace ZipPla
             originalStream.CanSeek ? (leaveOpen ? new NonClosingStream(originalStream) : originalStream) : new SeekableStream(originalStream, streamLength, leaveOpen);
 
         /// <summary>
+        /// ZipPla CE: NonClosingStream で包んだものなら中身を返す（位置は共有している）。
+        /// MemoryStream の中の配列を写さずに使う処理（TurboJpegDecoder など）が、包みで MemoryStream と分からなくなっていた
+        /// </summary>
+        public static Stream Unwrap(Stream stream) => stream is NonClosingStream nc ? nc.Inner : stream;
+
+        /// <summary>
         /// Dispose しても元のストリームを閉じない包み（X19: シークできるストリームでも leaveOpen を効かせる）
         /// </summary>
         private sealed class NonClosingStream : Stream
         {
             private readonly Stream s;
             public NonClosingStream(Stream s) { this.s = s; }
+            public Stream Inner => s;
             public override bool CanRead => s.CanRead;
             public override bool CanSeek => s.CanSeek;
             public override bool CanWrite => false;
@@ -52,7 +59,9 @@ namespace ZipPla
             originalStream = unseekableStream;
             this.streamLength = streamLength;
             bufferSize = (int)Math.Min(streamLength, maxBufferSize);
-            buffStream = new MemoryStream();
+            // ZipPla CE: 長さが分かっていれば（書庫の中の書庫）その大きさで確保する。書庫は最後のディレクトリまで読まれるので
+            // ほぼ全体がたまり、以前は倍々に伸ばし直して最大で 2 倍の大きさと写しが生じていた
+            buffStream = streamLength > 0 && streamLength <= 256L * 1024 * 1024 ? new MemoryStream((int)streamLength) : new MemoryStream();
             this.leaveOpen = leaveOpen;
         }
 

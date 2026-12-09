@@ -428,11 +428,14 @@ namespace ZipPla
             this.path = path;
             this.leftHierarchies = leftHierarchies;
             this.searchMode = searchMode;
-            if (Directory.Exists(path))
+            // ZipPla CE: フォルダかファイルかを 1 回の問い合わせで決める（以前は Directory.Exists と File.Exists の 2 回）
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); } catch { attributes = (FileAttributes)(-1); }
+            if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.Directory) != 0)
             {
                 Type = PackType.Directory;
             }
-            else if (File.Exists(path))
+            else if (attributes != (FileAttributes)(-1))
             {
                 IsSupportedSingleFile = Supports(path, forFile: false);
                 if (!IsSupportedSingleFile) onMemory = PackedImageLoaderOnMemoryMode.None;
@@ -440,21 +443,27 @@ namespace ZipPla
                 {
                     case PackedImageLoaderOnMemoryMode.OnMemory:
                         {
-                            var fs = File.OpenRead(path);
-                            var length = fs.Length;
+                            var length = new FileInfo(path).Length;
                             if (length > OnMemoryLimit)
                             {
                                 // MemoryStream は 2GB を超えられないので、以前は途中で失敗していた。大きな書庫は通常どおりファイルから読む（V18）
-                                stream = fs;
+                                stream = OpenArchiveFile(path);
                                 break;
                             }
-                            using (fs)
+                            // 容量を先に確保して、倍々の拡張でファイルサイズの約2倍を一時的に確保しないようにする（B8）。
+                            // ZipPla CE: 配列に直接、大きな単位で読む（以前は 4 KB のバッファの FileStream から 80 KB ずつ写していた）
+                            var bytes = new byte[length];
+                            var read = 0;
+                            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
                             {
-                                // 容量を先に確保して、倍々の拡張でファイルサイズの約2倍を一時的に確保しないようにする（B8）
-                                stream = new MemoryStream((int)length);
-                                fs.CopyTo(stream);
+                                while (read < bytes.Length)
+                                {
+                                    var n = fs.Read(bytes, read, Math.Min(bytes.Length - read, 4 << 20));
+                                    if (n <= 0) break;
+                                    read += n;
+                                }
                             }
-                            stream.Seek(0, SeekOrigin.Begin);
+                            stream = new MemoryStream(bytes, 0, read, writable: false, publiclyVisible: true);
                         }
                         break;
                     case PackedImageLoaderOnMemoryMode.Releasable:
@@ -2128,19 +2137,21 @@ namespace ZipPla
             var batch = sevenZipSolidExtractCount++ > 0;
             var start = batch ? Math.Max(0, physicalIndex - SevenZipSolidBatchBehind) : physicalIndex;
             var stop = batch ? Math.Min(sevenZipArchiveEntries.Length, physicalIndex + SevenZipSolidBatchAhead + 1) : physicalIndex + 1;
-            for (var i = start; i < stop; i++)
+            // ZipPla CE: まとめて展開する量をキャッシュの上限までにする。以前は範囲の 81 件をすべて展開して同時に持ち
+            // （数百 MB になりうる）、上限を超えた分は展開したあとで捨てていた。要求されたページに近い順に、上限に収まるだけ選ぶ
+            var budget = SolidCacheBudget;
+            targets.Add(physicalIndex);
+            for (var d = 1; ; d++)
             {
-                if (i != physicalIndex)
-                {
-                    var e = sevenZipArchiveEntries[i];
-                    if (e.IsFolder || (solidImageCache != null && solidImageCache.ContainsKey(i))) continue;
-                    if (isConsumedFarEntry(i, physicalIndex)) continue; // 縮小画像ができていて遠いページはまとめて展開しない（D9）
-                    if (!ImageLoader.SupportsFullReading(e.FileName, ffmpegExists: true)) continue;
-                    var s = e.Size;
-                    if (s < 0 || s > SolidCacheBudget / 4) continue;
-                }
-                targets.Add(i);
+                var before = physicalIndex - d;
+                var after = physicalIndex + d;
+                var inBefore = before >= start;
+                var inAfter = after < stop;
+                if (!inBefore && !inAfter) break;
+                if (inAfter && !tryAddSolidTarget(after, physicalIndex, targets, ref budget)) break;
+                if (inBefore && !tryAddSolidTarget(before, physicalIndex, targets, ref budget)) break;
             }
+            targets.Sort();
 #if PERFLOG
             PerfLog.Append("solid.log", $"req={physicalIndex}	targets={targets.Count}	min={(targets.Count > 0 ? targets.Min() : -1)}	max={(targets.Count > 0 ? targets.Max() : -1)}	cached={solidImageCache?.Count ?? 0}");
 #endif
@@ -2154,10 +2165,7 @@ namespace ZipPla
             k => streams[k] = null);
             if (inTask)
             {
-                using (var task = Task.Run(extract))
-                {
-                    task.Wait();
-                }
+                Task.Run(extract).GetAwaiter().GetResult(); // ZipPla CE: 例外を AggregateException に包まない
             }
             else
             {
@@ -2177,15 +2185,27 @@ namespace ZipPla
             return result;
         }
 
+        /// <summary>
+        /// ZipPla CE: まとめて展開するエントリに加える。上限に達したら false（それより遠いものは見ない）
+        /// </summary>
+        private bool tryAddSolidTarget(int i, int physicalIndex, List<int> targets, ref long budget)
+        {
+            var e = sevenZipArchiveEntries[i];
+            if (e.IsFolder || (solidImageCache != null && solidImageCache.ContainsKey(i))) return true;
+            if (isConsumedFarEntry(i, physicalIndex)) return true; // 縮小画像ができていて遠いページはまとめて展開しない（D9）
+            if (!ImageLoader.SupportsFullReading(e.FileName, ffmpegExists: true)) return true;
+            var size = e.Size; // COM の呼び出しなので 1 回だけ
+            if (size < 0 || size > SolidCacheBudget / 4) return true;
+            if (size > budget) return false;
+            budget -= size;
+            targets.Add(i);
+            return true;
+        }
+
         private static void SevenZipEntryExtractInTask(Entry entry, Stream dst)
         {
-
-            using (var task = Task.Run(() => entry.Extract(dst)))
-            {
-                task.Wait();
-                var e = task.Exception;
-                if (e != null) throw e;
-            }
+            // ZipPla CE: 以前は task.Wait() で、PasswordLockedException などが AggregateException に包まれて呼び出し側の判定に掛からなかった
+            Task.Run(() => entry.Extract(dst)).GetAwaiter().GetResult();
         }
 
         private Bitmap OpenInnerImageStreamPdf(int physicalIndex)

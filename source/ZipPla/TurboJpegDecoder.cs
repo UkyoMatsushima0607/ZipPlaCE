@@ -209,6 +209,7 @@ namespace ZipPla
         private static bool readRest(Stream stream, out byte[] data, out int offset, out int length)
         {
             data = null; offset = 0; length = 0;
+            stream = SeekableStream.Unwrap(stream); // ZipPla CE: 包みの中の MemoryStream を見る（位置は共有）
             var position = stream.Position;
             var rest = stream.Length - position;
             if (rest <= 0 || rest > int.MaxValue) return false;
