@@ -2764,6 +2764,7 @@
     </Compile>
     <Compile Include="VirtualFolder.cs" />
     <Compile Include="WebPDecoder.cs" />
+    <Compile Include="WicScaler.cs" />
     <Compile Include="Configuration.cs" />
     <Compile Include="DataGridViewSorter.cs" />
     <Compile Include="BackgroundMultiWorker.cs">

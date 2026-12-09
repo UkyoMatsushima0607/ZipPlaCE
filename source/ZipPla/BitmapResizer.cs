@@ -48,7 +48,9 @@ namespace ZipPla
 
         public static Bitmap CreateNew(Bitmap bmp, int width, int height, bool keepGrayscale = false)
         {
-            var result = CreateNew(bmp, (double)width / bmp.Width, (double)height / bmp.Height, keepGrayscale);
+            // WIC の縮小器を直接呼び、原寸の画素の写しを作らない（結果は下の WPF の経路と同じ。K40）。扱えない形式などは null で、従来の経路へ
+            var result = WicScaler.TryResize(bmp, width, height, keepGrayscale)
+                ?? CreateNew(bmp, (double)width / bmp.Width, (double)height / bmp.Height, keepGrayscale);
             return result;
         }
 
