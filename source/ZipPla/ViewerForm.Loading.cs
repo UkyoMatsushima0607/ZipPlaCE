@@ -710,9 +710,7 @@ namespace ZipPla
 
             if (ipcLookAheadInfo == null) SetCurrentImageLongPath(); // ページ番号の描画よりも後で呼び出す
 
-            Magnifier_ZoomedPage?.Dispose();
-            Magnifier_ZoomedPage = null;
-            Magnifier_currentPageReady = -1;
+            DiscardMagnifierResult(cancelRunning: true); // 作成中の古い本・古い原寸の拡大画像は使わない（TD-11）
 
             if (!reload)
             {
@@ -1193,6 +1191,9 @@ namespace ZipPla
                     // 縮小デコードしたページ（C5）では bmp は原寸ではない。表示サイズは原寸から求め、bmp は保持しない
                     var reducedDecoded = false;
                     var layoutSize = Size.Empty;
+                    // ZipPla CE: デコードした原寸は、bmp のロックを取ってから PreFilteredImageArray に登録する（TD-12）。以前は登録してからロックを取るまでの間に
+                    // UI が原寸を捨てられ（DiscardLoadedPage）、縮小で例外になってエラー画像が一時的に残った。登録すると UI は bmp のロックを待つ
+                    var registersOriginal = false;
                     if (item == null)
                     {
                         bmwLoadEachPage_DoWork_DEBUG_Phase = 2;
@@ -1293,7 +1294,7 @@ namespace ZipPla
                         }
                         bmp = img;
 
-                        if (!reducedDecoded) PreFilteredImageArray[e.WorkNumber] = bmp;
+                        registersOriginal = !reducedDecoded; // 登録は下で bmp のロックを取ってから（TD-12）
                         imageInfo = new ViewerFormImageInfo(imageInfo0, maxColorDiff);
                         OriginalImageInfoArray[e.WorkNumber] = imageInfo;
                     }
@@ -1407,18 +1408,19 @@ namespace ZipPla
                     };
                     var reducedArray = ReducedDecodedArray;
                     if (reducedArray != null && e.WorkNumber < reducedArray.Length) reducedArray[e.WorkNumber] = reducedDecoded;
-                    // 縮小の前にもキャンセルを見る（V28）。原寸は PreFilteredImageArray に登録済みなのでそのまま残し、
-                    // 縮小デコードの画像（どこにも登録していない）は捨てる
+                    // 縮小の前にもキャンセルを見る（V28）。原寸は PreFilteredImageArray に登録して残し（読み直さずに済む）、
+                    // 縮小デコードの画像（どこにも登録しない）は捨てる
                     if (bmwLoadEachPage.CancellationPending)
                     {
                         if (reducedDecoded) bmp.Dispose();
+                        else if (registersOriginal) PreFilteredImageArray[e.WorkNumber] = bmp; // このあとは触らないのでロックは要らない
                         return;
                     }
 #if PERFLOG
                     if (item == null)
                     {
                         var perfSize = Size.Empty;
-                        try { lock (bmp) { perfSize = bmp.Size; body(); } } finally { if (reducedDecoded) bmp.Dispose(); } // bmp は登録済みなのでロックの中で触る
+                        try { lock (bmp) { if (registersOriginal) PreFilteredImageArray[e.WorkNumber] = bmp; perfSize = bmp.Size; body(); } } finally { if (reducedDecoded) bmp.Dispose(); } // 登録してからはロックの中で触る（TD-12）
                         double f = System.Diagnostics.Stopwatch.Frequency;
                         var end = System.Diagnostics.Stopwatch.GetTimestamp();
                         PerfLog.Append("viewer-load.log", $"page={e.WorkNumber}\tlockWait={perfLockWaitTicks * 1000 / f:F1}ms\textract={perfExtractTicks * 1000 / f:F1}ms\treduced={reducedDecoded}\tdecoded={perfSize.Width}x{perfSize.Height}\tresized={rsa[e.WorkNumber].Width}x{rsa[e.WorkNumber].Height}\tdecode={(perfDecodeEnd - perfLoadStart) * 1000 / f:F1}ms\trest={(end - perfDecodeEnd) * 1000 / f:F1}ms\tjobStart={PerfMs(perfJobStart):F2}\tjobEnd={PerfMs(end):F2}");
@@ -1445,6 +1447,7 @@ namespace ZipPla
                     {
                         lock (bmp)
                         {
+                            if (registersOriginal) PreFilteredImageArray[e.WorkNumber] = bmp; // ロックを取ってから登録する（TD-12）
                             body();
                         }
                     }
@@ -1616,16 +1619,31 @@ namespace ZipPla
 
         private void ViewerForm_DragDrop(object sender, DragEventArgs e)
         {
+            // ZipPla CE: ドロップの処理の中ではパスを取り出すだけにし、開くのは後で行う（W10）。DragDrop を返すまでドラッグ元（エクスプローラー）が
+            // 待たされるので、以前は書庫の目録を読み終えるまでエクスプローラーのウィンドウが固まっていた
+            string droppedPath;
             try
             {
-                var path = ShortcutResolver.Exec(((string[])e.Data.GetData(DataFormats.FileDrop, false))[0]);
-                removeHiddenConfigFromCatalogForm();
-                OpenFile(path);
+                droppedPath = ((string[])e.Data.GetData(DataFormats.FileDrop, false))[0];
             }
             catch (Exception error)
             {
                 Program.AlertError(error);
+                return;
             }
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                try
+                {
+                    var path = ShortcutResolver.Exec(droppedPath);
+                    removeHiddenConfigFromCatalogForm();
+                    OpenFile(path);
+                }
+                catch (Exception error)
+                {
+                    Program.AlertError(error);
+                }
+            }));
         }
     }
 }

@@ -421,7 +421,7 @@ namespace ZipPla
             LookAheadInfo = new IpcLookAheadInfo();
             LookAheadInfo.SetAcceptFromRemote(true); // 依頼が届くまでは「受け取り済み」
             LookAheadInfo.IsDisconnected = () => disconnected;
-            LookAheadInfo.AcceptedSender = () => send(IpcPipeProtocol.Accepted, BitConverter.GetBytes(LookAheadInfo.Generation)); // 受け取った依頼の世代を返す（Y18）
+            LookAheadInfo.AcceptedSender = generation => send(IpcPipeProtocol.Accepted, BitConverter.GetBytes(generation)); // 受け取った依頼の世代を返す（Y18）
             Reports = new IpcReportFromViewerToCatalog();
             Reports.RemoteSender = reports => send(IpcPipeProtocol.Reports, IpcPipeProtocol.SerializeReports(reports));
             send(IpcPipeProtocol.Hello, Encoding.UTF8.GetBytes(guid));
@@ -466,8 +466,10 @@ namespace ZipPla
                 {
                     if (type == IpcPipeProtocol.Request)
                     {
-                        IpcPipeProtocol.DeserializeRequest(body, LookAheadInfo);
-                        LookAheadInfo.SetAcceptFromRemote(false);
+                        // 別のオブジェクトに読んでから全項目をまとめて差し替える（TD-10。UI スレッドが読んでいる途中の項目を書き換えない）
+                        var received = new IpcLookAheadInfo();
+                        IpcPipeProtocol.DeserializeRequest(body, received);
+                        LookAheadInfo.ApplyRemoteRequest(received);
                         LookAheadInfo.RaiseRequestArrived();
                     }
                 }

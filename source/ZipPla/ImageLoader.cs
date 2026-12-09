@@ -1154,7 +1154,7 @@ namespace ZipPla
                     }
                 case ".txt":
                 case ".ini":
-                    var text = GetText(filePath);
+                    var text = GetText(filePath, headBytes: TextThumbnailHeadBytes);
                     imageInfo = null;
                     if (text == null) return null;
                     var result = new Bitmap(desiredSize.Width, desiredSize.Height);
@@ -1280,17 +1280,52 @@ namespace ZipPla
             return new ImageInfo(img.Size, Image.GetPixelFormatSize(img.PixelFormat));
         }
 
-        private static string GetText(string fileName)
+        // ZipPla CE: テキストのサムネイルに読むのはファイルの先頭のこの大きさまで（W9）。サムネイルに描くのは先頭の数十行だけなのに、
+        // 以前はファイル全体を読んで全体から文字コードを推定し、全体を string にしていた（数百 MB のログでメモリ不足になった）
+        private const int TextThumbnailHeadBytes = 64 * 1024;
+
+        // ZipPla CE: HTML・CSS は全体を描画に使うので先頭だけでは作れない。この大きさを超えたら読まない（W9）
+        private const long HtmlThumbnailMaxBytes = 4 * 1024 * 1024;
+
+        /// <summary>
+        /// ファイルを文字列にする。headBytes より大きいファイルは先頭だけ読む（末尾で切れた多バイト文字は置き換え文字にする）。
+        /// maxBytes より大きいファイルと、文字コードが推定できない（バイナリ）ときは null
+        /// </summary>
+        private static string GetText(string fileName, int headBytes = int.MaxValue, long maxBytes = long.MaxValue)
         {
-            return GetText(File.ReadAllBytes(fileName));
+            byte[] data;
+            bool truncated;
+            using (var fs = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan))
+            {
+                var length = fs.Length;
+                if (length > maxBytes) return null;
+                truncated = length > headBytes;
+                var count = (int)Math.Min(length, truncated ? headBytes : int.MaxValue);
+                data = new byte[count];
+                var read = 0;
+                while (read < count)
+                {
+                    var n = fs.Read(data, read, count - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                if (read < count) Array.Resize(ref data, read); // 読んでいる間に短くなった
+            }
+            return GetText(data, truncated);
         }
 
-        private static string GetText(byte[] data)
+        private static string GetText(byte[] data, bool truncated = false)
         {
             var encode = GetCode(data);
             if (encode != null)
             {
                 int preambleLength = encode.GetPreamble().Length;
+                if (truncated)
+                {
+                    // 途中で切ったので、最後の文字が欠けていることがある。BOM 付きの Encoding は不正なバイトで例外を出すので、置き換え文字にする
+                    encode = (Encoding)encode.Clone();
+                    encode.DecoderFallback = DecoderFallback.ReplacementFallback;
+                }
                 return encode.GetString(data, preambleLength, data.Length - preambleLength);
             }
             else return null;
@@ -1509,7 +1544,7 @@ namespace ZipPla
 
         private static Bitmap ConvertHtmlFromFileToImage(string fileName, SizeF size, bool stylesheetLoad, bool imageLoad)
         {
-            var html = GetText(fileName);
+            var html = GetText(fileName, maxBytes: HtmlThumbnailMaxBytes);
             if (html == null) return null;
             Bitmap m_Bitmap = new Bitmap((int)Math.Round(size.Width), (int)Math.Round(size.Height));
             try
@@ -1530,8 +1565,12 @@ namespace ZipPla
                             {
                                 try
                                 {
-                                    e.SetStyleSheetData = TheArtOfDev.HtmlRenderer.WinForms.HtmlRender.ParseStyleSheet(GetText(srcPath));
-                                    return;
+                                    var css = GetText(srcPath, maxBytes: HtmlThumbnailMaxBytes);
+                                    if (css != null)
+                                    {
+                                        e.SetStyleSheetData = TheArtOfDev.HtmlRenderer.WinForms.HtmlRender.ParseStyleSheet(css);
+                                        return;
+                                    }
                                 }
                                 catch { }
                             }

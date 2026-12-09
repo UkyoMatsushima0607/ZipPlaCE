@@ -117,28 +117,30 @@ namespace ZipPla
         {
             try
             {
-                if (!ipcLookAheadInfo.Accept)
+                // ZipPla CE: 依頼の全項目の写しを取ってから受け取り済みにする（TD-10。以前は項目を 1 つずつ読んでから Accept を true にしていて、
+                // 読んでいる間に次の依頼が届くと、2 つの依頼の項目が混ざり、次の依頼は読まれないまま受け取り済みになった）
+                var request = ipcLookAheadInfo.TakeRequest();
+                if (request != null)
                 {
 
-                    var coverSetting = ipcLookAheadInfo.Message == IpcLookAheadInfo.MessageEnum.CoverSetting;
-                    
-                    var show = ipcLookAheadInfo.Message == IpcLookAheadInfo.MessageEnum.Show || coverSetting;
-                    
-                    var path = ipcLookAheadInfo.Path;
-                    var page = ipcLookAheadInfo.Page;
-                    var asia = ipcLookAheadInfo.ArchivesInArchive;
-                    var rm = ipcLookAheadInfo.ReadOnMemoryMode;
-                    var bind = ipcLookAheadInfo.DefaultBinding;
-                    var coverBind = ipcLookAheadInfo.CoverBinding;
-                    var ignFilter = ipcLookAheadInfo.IgnoreSavedFilerSetting;
-                    var sort = ipcLookAheadInfo.SortModeDetails;
-                    var fString = ipcLookAheadInfo.FilterString;
-                    var fString2 = fString == null ? null : ipcLookAheadInfo.FilterStringWithoutAlias;
-                    var color = ipcLookAheadInfo.BackColor;
-                    var alwaysHideUI = ipcLookAheadInfo.AlwaysHideUI;
-                    var iniFull = ipcLookAheadInfo.InitialFullscreenMode;
+                    var coverSetting = request.Message == IpcLookAheadInfo.MessageEnum.CoverSetting;
 
-                    ipcLookAheadInfo.Accept = true; // これをすると通信が切られるので先にやってはいけない
+                    var show = request.Message == IpcLookAheadInfo.MessageEnum.Show || coverSetting;
+
+                    var path = request.Path;
+                    var page = request.Page;
+                    var asia = request.ArchivesInArchive;
+                    var rm = request.ReadOnMemoryMode;
+                    var bind = request.DefaultBinding;
+                    var coverBind = request.CoverBinding;
+                    var ignFilter = request.IgnoreSavedFilerSetting;
+                    var sort = request.SortModeDetails;
+                    var fString = request.FilterString;
+                    var fString2 = fString == null ? null : request.FilterStringWithoutAlias;
+                    var color = request.BackColor;
+                    var alwaysHideUI = request.AlwaysHideUI;
+                    var iniFull = request.InitialFullscreenMode;
+
                     if (show)
                     {
                         tmWatchIpc_Stopped = true;

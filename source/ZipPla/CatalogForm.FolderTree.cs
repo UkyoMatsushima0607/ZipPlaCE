@@ -270,7 +270,28 @@ namespace ZipPla
                                 {
                                     if (explorerTreeView_TreeWndDragEnter_FileType == DragDropFileType.RealDefault)
                                     {
-                                        pasteToTarget(this, path, e.Data, defaultEffect);
+                                        // ZipPla CE: 移動・コピーはドロップを返してから行う（W10）。DragDrop を返すまでドラッグ元（エクスプローラー）が待たされるので、
+                                        // 以前はコピーが終わるまでエクスプローラーのウィンドウが固まっていた（右ボタンのドラッグは以前から、メニューを出してから後で行っている）。
+                                        // 仮想ファイル（書庫の中など）は、ドロップの間しか中身を読めない元があるので従来どおりその場で行う
+                                        var data = e.Data;
+                                        var effect = defaultEffect;
+                                        var deferredFinallyAction = finallyAction;
+                                        finallyAction = null;
+                                        BeginInvoke((MethodInvoker)(() =>
+                                        {
+                                            try
+                                            {
+                                                pasteToTarget(this, path, data, effect);
+                                            }
+                                            catch (Exception ex)
+                                            {
+                                                MessageBox.Show(this, ex.Message, null, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                            }
+                                            finally
+                                            {
+                                                deferredFinallyAction?.Invoke();
+                                            }
+                                        }));
                                     }
                                     else if (explorerTreeView_TreeWndDragEnter_FileType == DragDropFileType.RealAlt)
                                     {

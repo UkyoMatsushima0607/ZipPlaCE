@@ -274,12 +274,7 @@ namespace ZipPla
             if (!checkChange || value != magnifyingPower)
             {
                 magnifyingPower = value;
-                Magnifier_currentPageReady = -1;
-                if (Magnifier_ZoomedPage != null)
-                {
-                    Magnifier_ZoomedPage.Dispose();
-                    Magnifier_ZoomedPage = null;
-                }
+                DiscardMagnifierResult(); // 作成中の別の倍率の結果も使わない（TD-11）
                 if (redraw)
                 {
                     if (ViewerMode == ViewerModeEnum.MagnifierOpening || ViewerMode == ViewerModeEnum.MagnifierClosing) ShwoMagnifierRectangle(invalidiate: false);
@@ -361,9 +356,7 @@ namespace ZipPla
                     MaxPageCountInWindow = 2;
                 }
                 SetCurrentImageLongPath();
-                Magnifier_ZoomedPage?.Dispose();
-                Magnifier_ZoomedPage = null;
-                Magnifier_currentPageReady = -1;
+                DiscardMagnifierResult(); // 作成中の別の並びの結果も使わない（TD-11）
                 if (redraw) showCurrentPage();
                 setSeekBarDirection();
 

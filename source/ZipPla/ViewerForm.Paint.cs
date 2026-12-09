@@ -153,9 +153,11 @@ namespace ZipPla
             {
                 bwMagnifierMaker.CancelAsync();
                 bwMagnifierMaker_Q = Tuple.Create(totalWidth, zoomedHeight, nextPage, cPage, zoomedSizeArray);
+                bwMagnifierMaker_QGeneration = magnifierGeneration;
             }
             else
             {
+                bwMagnifierMaker_Generation = magnifierGeneration;
                 bwMagnifierMaker.RunWorkerAsync(Tuple.Create(totalWidth, zoomedHeight, nextPage, cPage, zoomedSizeArray));
             }
         }

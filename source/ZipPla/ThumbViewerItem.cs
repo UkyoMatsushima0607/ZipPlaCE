@@ -107,6 +107,13 @@ namespace ZipPla
         /// <summary>サムネイルの読み込みを待ち行列に入れる（表示範囲に入ったとき PaintPart から呼ばれる）</summary>
         public Task LoadAsync()
         {
+            // ZipPla CE: 読み込み中に範囲外へ出て（Clear）、終わる前に範囲へ戻った。結果を捨てずに使う（TD-15。以前は捨てる印が残ったままで、
+            // 読み込み中なので依頼もされず、次に再描画されるまで空白のままだった）
+            if (loading && loadCancelled && !disposed)
+            {
+                loadCancelled = false;
+                return Task.CompletedTask;
+            }
             if (disposed || filePath == null || OwnerCatalog == null || loading || queueNode != null || loadFailed || Image != null)
                 return Task.CompletedTask;
             // 少し前まで表示していたサムネイルがメモリに残っていれば、作り直さずに使う（A3）

@@ -94,6 +94,21 @@ namespace ZipPla
 
         private MagnifierCanvas Magnifier_ZoomedPage = null;
 
+        // ZipPla CE: 拡大画像の世代（TD-11）。本の切り替え・読み直し・倍率や表示の変更で拡大画像を捨てるたびに増やす。
+        // 作り始めたときの世代と違う結果は使わない（以前は結果にページ番号しかなく、切り替えの前に作り始めた古い画像が同じページ番号で使われえた）
+        private int magnifierGeneration;
+        private int bwMagnifierMaker_Generation, bwMagnifierMaker_QGeneration;
+
+        /// <summary>作った拡大画像を捨て、作成中・順番待ちの結果も使わないようにする（TD-11）</summary>
+        private void DiscardMagnifierResult(bool cancelRunning = false)
+        {
+            magnifierGeneration++;
+            Magnifier_ZoomedPage?.Dispose();
+            Magnifier_ZoomedPage = null;
+            Magnifier_currentPageReady = -1;
+            if (cancelRunning && bwMagnifierMaker.IsBusy) bwMagnifierMaker.CancelAsync();
+        }
+
         private int Magnifier_ZoomedPage_StartPage = -1;
 
         private int Magnifier_ZoomedPage_StopPage = -1;
@@ -324,6 +339,12 @@ namespace ZipPla
         private void bwMagnifierMaker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
         {
             var t = e.Result as Tuple<MagnifierCanvas, int>;
+            if (t != null && bwMagnifierMaker_Generation != magnifierGeneration)
+            {
+                // 作っている間に本の切り替え・読み直し・倍率の変更などがあった。ページ番号が同じでも別の画像なので使わない（TD-11）
+                t.Item1?.Dispose();
+                t = null;
+            }
             if (Magnifier_ZoomedPage != null) Magnifier_ZoomedPage.Dispose();
             Magnifier_ZoomedPage = t?.Item1;
             Magnifier_currentPageReady = t == null ? -1 : t.Item2;
@@ -340,6 +361,7 @@ namespace ZipPla
             }
             else
             {
+                bwMagnifierMaker_Generation = bwMagnifierMaker_QGeneration;
                 bwMagnifierMaker.RunWorkerAsync(bwMagnifierMaker_Q);
                 bwMagnifierMaker_Q = null;
             }
