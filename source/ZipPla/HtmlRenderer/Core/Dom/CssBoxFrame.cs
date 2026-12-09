@@ -36,6 +36,12 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
         private readonly CssRectImage _imageWord;
 
         /// <summary>
+        /// ZipPla CE: YouTube・Vimeo の iframe の情報（題名・画像）を API から取りに行くか。
+        /// 取りに行かない（HTML のサムネイルを作るだけで外部へ通信していた）。ほかの iframe と同じく枠だけを描く
+        /// </summary>
+        private static readonly bool LoadsVideoData = false;
+
+        /// <summary>
         /// is the iframe is of embeded video
         /// </summary>
         private readonly bool _isVideo;
@@ -80,7 +86,7 @@ namespace TheArtOfDev.HtmlRenderer.Core.Dom
             Words.Add(_imageWord);
 
             Uri uri;
-            if (Uri.TryCreate(GetAttribute("src"), UriKind.Absolute, out uri))
+            if (LoadsVideoData && Uri.TryCreate(GetAttribute("src"), UriKind.Absolute, out uri))
             {
                 if (uri.Host.IndexOf("youtube.com", StringComparison.InvariantCultureIgnoreCase) > -1)
                 {

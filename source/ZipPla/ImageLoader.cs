@@ -1462,6 +1462,28 @@ namespace ZipPla
 
         // WebBrowser を使う方法。パフォーマンスに問題があるので廃止
         
+        // HTML が参照する画像・CSS を、HTML と同じ PC（HTML が共有フォルダにあるなら同じサーバー）のファイルに限って解決する（W2）。
+        // http などのスキームや、別のサーバーの UNC（\\host\share、//host/x）は null を返す。
+        // 以前はサムネイルを作るだけで外部へ通信していた（http は WebClient でダウンロード、UNC は File.Exists が SMB で接続）
+        private static string ResolveLocalHtmlResource(Uri fileUri, string src)
+        {
+            if (string.IsNullOrEmpty(src)) return null;
+            try
+            {
+                var uri = new Uri(fileUri, System.Net.WebUtility.UrlDecode(src));
+                if (!uri.IsFile) return null;
+                if (uri.IsUnc && !string.Equals(uri.Host, fileUri.Host, StringComparison.OrdinalIgnoreCase)) return null;
+                var path = uri.LocalPath;
+                return File.Exists(path) ? path : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static readonly object htmlRenderLock = new object();
+
         private static Bitmap ConvertHtmlFromFileToImage(string fileName, SizeF size, bool stylesheetLoad, bool imageLoad)
         {
             var html = GetText(fileName);
@@ -1472,42 +1494,36 @@ namespace ZipPla
                 PointF point = new PointF(0, 0);
                 SizeF maxSize = SizeF.Empty;
                 var fileUri = stylesheetLoad || imageLoad ? new Uri(fileName) : null;
+                // HtmlRenderer はプロセスで 1 つのアダプタとフォントのキャッシュ（lock のない Dictionary）を共有するので、描画は 1 つずつ（W4）
+                lock (htmlRenderLock)
                 using (var g = Graphics.FromImage(m_Bitmap))
                 {
                     TheArtOfDev.HtmlRenderer.WinForms.HtmlRender.Render(g, html, point, maxSize,
                         stylesheetLoad: !stylesheetLoad ? null as EventHandler<TheArtOfDev.HtmlRenderer.Core.Entities.HtmlStylesheetLoadEventArgs>:
                         (sender, e) =>
                         {
-                            try
+                            var srcPath = ResolveLocalHtmlResource(fileUri, e.Src);
+                            if (srcPath != null)
                             {
-                                var srcPath = e.Src;
-                                if (string.IsNullOrEmpty(srcPath)) return;
-                                srcPath = System.Net.WebUtility.UrlDecode(srcPath);
-                                srcPath = new Uri(fileUri, srcPath).LocalPath;
-                                if (File.Exists(srcPath))
+                                try
                                 {
                                     e.SetStyleSheetData = TheArtOfDev.HtmlRenderer.WinForms.HtmlRender.ParseStyleSheet(GetText(srcPath));
+                                    return;
                                 }
+                                catch { }
                             }
-                            catch { }
+                            // 読めなかったときも HtmlRenderer に任せない（任せると http の URL を WebClient でダウンロードする）。空でない文字列を渡すと、それを CSS として使う
+                            e.SetStyleSheet = " ";
                         },
                         imageLoad: !imageLoad ? null as EventHandler<TheArtOfDev.HtmlRenderer.Core.Entities.HtmlImageLoadEventArgs>:
                         (sender, e) =>
                         {
-                            try
-                            {
-                                var srcPath = e.Src;
-                                if (string.IsNullOrEmpty(srcPath)) return;
-                                srcPath = System.Net.WebUtility.UrlDecode(srcPath);
-                                srcPath = new Uri(fileUri, srcPath).LocalPath;
-                                if (File.Exists(srcPath))
-                                {
-                                    e.Handled = true;
-                                    e.Callback(srcPath);
-                                }
-
-                            }
-                            catch { }
+                            // 埋め込みのデータ（data:image/...）は通信しないので HtmlRenderer に任せる
+                            if (e.Src != null && e.Src.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+                            var srcPath = ResolveLocalHtmlResource(fileUri, e.Src);
+                            // 読めないときも「画像なし」で終える（HtmlRenderer に任せると http の URL を WebClient で同期的にダウンロードする）
+                            if (srcPath != null) e.Callback(srcPath);
+                            else e.Callback();
                         }
                    );
                 }
