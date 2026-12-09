@@ -79,7 +79,7 @@ namespace ZipPla
             if (c == null || c == GPSizeThumbnail.AlternateDataStream) return false;
             try
             {
-                return Path.GetFileName(path).ToLower() == Path.GetFileName(thumbnailCache).ToLower();
+                return Path.GetFileName(path).ToLowerInvariant() == Path.GetFileName(thumbnailCache).ToLowerInvariant();
             }
             catch
             {
@@ -96,10 +96,10 @@ namespace ZipPla
             if (string.IsNullOrEmpty(path)) return true;
             try
             {
-                var pathToLower = path.ToLower();
+                var pathToLower = path.ToLowerInvariant();
                 if (!string.IsNullOrEmpty(pathToLower) && pathToLower.Last() == ':') pathToLower += Path.DirectorySeparatorChar;
                 var dirName = Path.GetDirectoryName(e.FullPath);
-                var dirNameInLower = dirName.ToLower();
+                var dirNameInLower = dirName.ToLowerInvariant();
                 if (pathToLower == dirNameInLower)
                 {
                     return false;
@@ -185,7 +185,73 @@ namespace ZipPla
             {
                 fileSystemWatcher_ChangedPending.Remove(e.FullPath);
             }
+            if (tryApplyAccessOnlyChange(e.FullPath)) return;
             fileSystemWatcher_Created(sender, e);
+        }
+
+        /// <summary>
+        /// ZipPla CE: 一覧にあるファイルの Changed で、更新日時と大きさが変わっていなければ（最終アクセス日時・属性・ADS のサムネイルの
+        /// 書き込みなど）、最終アクセス日時だけを反映して true を返す。以前はヘッダーを読み直していた（書庫なら開き直して一覧を作る）。
+        /// サムネイルや注目点を読んだだけで最終アクセス日時が更新される設定のドライブでは、初めて開いたフォルダのほぼ全項目でそうなっていた
+        /// </summary>
+        private bool tryApplyAccessOnlyChange(string path)
+        {
+            try
+            {
+                if (CreatingZipPathArray) return false;
+                var zpa = ZipPathArray;
+                if (zpa == null) return false;
+                var idx = indexOfWatchedPath(zpa, path);
+                if (idx < 0) return false;
+                var info = new FileInfo(path);
+                var attributes = info.Attributes; // ここで 1 回だけ問い合わせ、以後の値はこの結果から返る
+                if ((int)attributes == -1 || (attributes & FileAttributes.Directory) != 0) return false;
+                lock (ZipPathArrayLocker)
+                {
+                    if (ZipPathArray != zpa) return false;
+                    var modified = ModifiedTimeArray;
+                    var sizes = ZipSizeArray;
+                    if (modified == null || sizes == null || idx >= modified.Length || idx >= sizes.Length) return false;
+                    if (modified[idx] != info.LastWriteTime || sizes[idx] != info.Length) return false;
+                    applyLastAccessTime(idx, info.LastAccessTime);
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 項目の最終アクセス日時を変え、一覧の表示に反映する。アクセス日時で並べていて順番が崩れたら、並べ替えの表示を外す。
+        /// UI スレッドで ZipPathArrayLocker の中で呼ぶ
+        /// </summary>
+        private void applyLastAccessTime(int index, DateTime now)
+        {
+            LastAccessTimeArray[index] = now;
+            var cul = Message.CurrentLanguage;
+            var ds = tvCatalog.DataIndexToShowIndex;
+            if (ds != null && ds.Length > index)
+            {
+                var showIndex = ds[index];
+                if (showIndex >= 0)
+                {
+                    setFileListText(showIndex, tbcAccessTime, getShortTimeString(now, cul));
+
+                    if (sortMode == SortMode.AccessedInAsc || sortMode == SortMode.AccessedInDesc)
+                    {
+                        var s2d = tvCatalog.ShowIndexToDataIndex;
+                        var sign = sortMode == SortMode.AccessedInAsc ? 1 : -1;
+                        if (showIndex > 0 && showIndex - 1 < s2d.Length && sign * DateTime.Compare(LastAccessTimeArray[s2d[showIndex - 1]], now) > 0 ||
+                        showIndex + 1 < s2d.Length && sign * DateTime.Compare(now, LastAccessTimeArray[s2d[showIndex + 1]]) > 0)
+                        {
+                            tbcAccessTime.HeaderCell.SortGlyphDirection = SortOrder.None;
+                            cbSortBy.SelectedIndex = -1;
+                        }
+                    }
+                }
+            }
         }
 
         private void fileSystemWatcher_Renamed(object sender, RenamedEventArgs e)
@@ -369,7 +435,7 @@ namespace ZipPla
         {
             try
             {
-                return Path.GetExtension(pathA).ToLower() == Path.GetExtension(pathB).ToLower();
+                return Path.GetExtension(pathA).ToLowerInvariant() == Path.GetExtension(pathB).ToLowerInvariant();
             }
             catch
             {
@@ -661,7 +727,7 @@ namespace ZipPla
             tvCatalog.SelectedIndex = -1;
             if (addOrReloadItem_UserAddFileInLower == null)
             {
-                addOrReloadItem_UserAddFileInLower = new HashSet<string>(from path in paths where path != null select path/*.ToLower()*/);
+                addOrReloadItem_UserAddFileInLower = new HashSet<string>(from path in paths where path != null select path/*.ToLowerInvariant()*/);
                 if (addOrReloadItem_UserAddFileInLower.Count == 0) addOrReloadItem_UserAddFileInLower = null;
             }
             else
@@ -670,7 +736,7 @@ namespace ZipPla
                 {
                     if (path != null)
                     {
-                        addOrReloadItem_UserAddFileInLower.Add(path/*.ToLower()*/);
+                        addOrReloadItem_UserAddFileInLower.Add(path/*.ToLowerInvariant()*/);
                     }
                 }
             }

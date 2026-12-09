@@ -26,7 +26,7 @@ namespace ZipPla
                     return result;
                 }),
             new ZipPlaInfoParam("b", @"(r|l|n)?",
-                (s)=> { var s0 = s[0].ToLower(); return s0 == "l" ? BindingMode.LeftToRight : s0 == "r" ? BindingMode.RightToLeft : BindingMode.SinglePage; },
+                (s)=> { var s0 = s[0].ToLowerInvariant(); return s0 == "l" ? BindingMode.LeftToRight : s0 == "r" ? BindingMode.RightToLeft : BindingMode.SinglePage; },
                 (o)=> {var b = (BindingMode)o; return b == BindingMode.LeftToRight ? "l" : b == BindingMode.RightToLeft ? "r" : "n"; }),
             new ZipPlaInfoParam("r", @"([1-5])",
                 (s)=>int.Parse(s[0]),
@@ -35,7 +35,7 @@ namespace ZipPla
                 (s)=>(from ss in s[0].Split(new char[1] {','}, StringSplitOptions.RemoveEmptyEntries) select ss.Trim()).ToArray(),
                 (o)=>string.Join(",", o as string[])),
             new ZipPlaInfoParam("d", @"(l|r)?",
-                (s)=>s[0].ToLower() == "r" ? BindingMode.LeftToRight : BindingMode.RightToLeft,
+                (s)=>s[0].ToLowerInvariant() == "r" ? BindingMode.LeftToRight : BindingMode.RightToLeft,
                 (o)=>((BindingMode)o) == BindingMode.LeftToRight ? "r" : "l"),
         };
 
@@ -174,7 +174,7 @@ namespace ZipPla
             var m = getOnlyPageSequenceFromFullNameRegex.Matches(fullName);
             if (m.Count > 0)
             {
-                switch(m[m.Count - 1].Groups[1].Value.ToLower())
+                switch(m[m.Count - 1].Groups[1].Value.ToLowerInvariant())
                 {
                     case "l": return BindingMode.LeftToRight;
                     case "r": return BindingMode.RightToLeft;

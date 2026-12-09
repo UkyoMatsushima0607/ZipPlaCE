@@ -15,6 +15,8 @@ namespace Common
     {
         private static readonly string XmlPath = Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "config.xml");
         private static readonly string XmlBack = Path.ChangeExtension(XmlPath, "bak");
+        // ZipPla CE: 保存は一時ファイルに書いてから置き換える（以前は元の内容を .bak に写し、元のファイルを切り詰めて書き直し、.bak を消していた）
+        private static readonly string XmlTemp = XmlPath + ".tmp";
         private static readonly string RootName =
             ((AssemblyProductAttribute)Attribute.GetCustomAttribute(Assembly.GetExecutingAssembly(), typeof(AssemblyProductAttribute))).Product.Replace(" ", "_") + "Config";
         // xmlFile・xmlNode はプロセス全体で共有するキャッシュ（cachedRoot）の木を指すことがあるので、書き換えてはいけない。
@@ -142,6 +144,9 @@ namespace Common
                 {
                     // シリアル化はプロパティの getter から別の設定を構築することがあるので lock の外で行う
                     var newNode = GetXElementFromThis();
+                    // ZipPla CE: 読み込んだときから内容が変わっていなければ、プロセス間のミューテックスも取らずに終える（K1 の判定を前に出した）。
+                    // xmlNode はこのインスタンスが読んだ節で、ほかのスレッドやプロセスは書き換えない
+                    if (xmlNode != null && XNode.DeepEquals(xmlNode, newNode)) return null;
                     // カタログとビューアのプロセスが同時に保存すると、片方の書き込みが共有違反で失敗したり、
                     // 読み直してから書くまでの間に他方の変更を古い内容で上書きしたりして設定が失われていた（B3）。
                     // 読み直し・差し替え・書き込みをプロセス間のミューテックスで直列にする
@@ -153,9 +158,6 @@ namespace Common
                         try { ownsMutex = interProcess.WaitOne(5000); } catch (System.Threading.AbandonedMutexException) { ownsMutex = true; }
                     lock (cacheLocker)
                     {
-                        // 読み込んだときから内容が変わっていなければ書き込まない（K1）
-                        if (xmlNode != null && XNode.DeepEquals(xmlNode, newNode)) return null;
-
                         // その時点のファイルを複製して自分の要素だけ差し替える。
                         // 構築したときの木をそのまま書くと、そのあと他のウインドウやプロセスが保存した別の節を古い内容で上書きしてしまう
                         XElement file;
@@ -181,6 +183,7 @@ namespace Common
 
                         // 書き込み中に他のプロセスに変えられた場合に備え、キャッシュは捨てて次の読み込みで読み直す
                         cachedRoot = null;
+                        cachedLength = -1;
                         // ミューテックスを取れなかった・ほかのアプリが開いている場合に備え、共有違反は少し待って数回やり直す（B3）
                         for (var attempt = 0; ; attempt++)
                         {
@@ -196,6 +199,22 @@ namespace Common
                         }
                         xmlFile = file;
                         xmlNode = newNode;
+                        // ZipPla CE: 書いた木をそのままキャッシュにする（以前は次に設定を構築するときにファイル全体を解析し直していた）。
+                        // ミューテックスを持っている間に日時と大きさを取るので、ほかのプロセスの書き込みと取り違えない
+                        if (ownsMutex)
+                        {
+                            try
+                            {
+                                var info = new FileInfo(XmlPath);
+                                if (info.Exists)
+                                {
+                                    cachedLastWriteTimeUtc = info.LastWriteTimeUtc;
+                                    cachedLength = info.Length;
+                                    cachedRoot = file;
+                                }
+                            }
+                            catch { }
+                        }
                     }
                     }
                     finally
@@ -240,14 +259,40 @@ namespace Common
                         ms.Seek(0, SeekOrigin.Begin);
                         if (File.Exists(XmlPath))
                         {
-                            using (var fs = new FileStream(XmlPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                            if (File.Exists(XmlBack)) throw new IOException(); // 以前の版の書き込みが途中で終わっている（起動時に知らせる）
+                            // ZipPla CE: 一時ファイルに書いてから置き換える。書き込みが途中で止まっても元のファイルは残る。
+                            // 以前は元の内容を .bak に写してから元のファイルを書き直していた（同じ内容を 3 回読み書きしていた）
+                            var replaced = false;
+                            try
                             {
-                                using (var fsb = new FileStream(XmlBack, FileMode.CreateNew, FileAccess.Write, FileShare.None)) fs.CopyTo(fsb);
-                                fs.SetLength(0);
-                                ms.CopyTo(fs);
+                                using (var fs = new FileStream(XmlTemp, FileMode.Create, FileAccess.Write, FileShare.None, 1))
+                                {
+                                    fs.Write(ms.GetBuffer(), 0, (int)ms.Length);
+                                }
+                                File.Replace(XmlTemp, XmlPath, null, ignoreMetadataErrors: true);
+                                replaced = true;
                             }
-                            File.Delete(XmlBack);
-
+                            catch (PlatformNotSupportedException) { }
+                            catch (UnauthorizedAccessException) { }
+                            finally
+                            {
+                                if (!replaced)
+                                {
+                                    try { File.Delete(XmlTemp); } catch { }
+                                }
+                            }
+                            if (!replaced)
+                            {
+                                // 置き換えに対応していない場所（一部のネットワークドライブなど）は従来の方法で書く
+                                ms.Seek(0, SeekOrigin.Begin);
+                                using (var fs = new FileStream(XmlPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                                {
+                                    using (var fsb = new FileStream(XmlBack, FileMode.CreateNew, FileAccess.Write, FileShare.None)) fs.CopyTo(fsb);
+                                    fs.SetLength(0);
+                                    ms.CopyTo(fs);
+                                }
+                                File.Delete(XmlBack);
+                            }
                         }
                         else
                         {
@@ -436,11 +481,22 @@ namespace Common
 
         private static Configuration GetConfigration(XmlSerializer serializer, XElement xElement)
         {
-            using (var stream = new MemoryStream())
+            // ZipPla CE: 以前は木を MemoryStream に書き出してから読み直していた。木から直接読む
+            using (var reader = xElement.CreateReader())
             {
-                xElement.Save(stream);
-                stream.Position = 0;
-                return serializer.Deserialize(stream) as Configuration;
+                return serializer.Deserialize(reader) as Configuration;
+            }
+        }
+
+        /// <summary>
+        /// ZipPla CE: 今の config.xml の、指定した型の節を文字列で返す（ないときは null）。
+        /// ファイルの更新日時だけでは、ほかの節（ビューアの設定など）の書き込みでも変わったことになるので、節の中身で比べるのに使う
+        /// </summary>
+        public static string GetSectionText(Type type)
+        {
+            lock (cacheLocker)
+            {
+                return GetCachedRoot().Element(type.Name)?.ToString(SaveOptions.DisableFormatting);
             }
         }
 
@@ -468,14 +524,20 @@ namespace Common
             SetXElementToThis(thisType, configration);
         }
 
+        // ZipPla CE: 型ごとのフィールドとプロパティ（構築のたびにリフレクションで列挙しない）
+        private static readonly ConcurrentDictionary<Type, Tuple<FieldInfo[], PropertyInfo[]>> membersCache = new ConcurrentDictionary<Type, Tuple<FieldInfo[], PropertyInfo[]>>();
+
         private void SetXElementToThis(Type thisType, object configration)
         {
-            foreach (var element in thisType.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            var members = membersCache.GetOrAdd(thisType, t => Tuple.Create(
+                t.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                t.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)));
+            foreach (var element in members.Item1)
             {
                 element.SetValue(this, element.GetValue(configration));
             }
 
-            foreach (var element in thisType.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            foreach (var element in members.Item2)
             {
                 element.SetValue(this, element.GetValue(configration));
             }

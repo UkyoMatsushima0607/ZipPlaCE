@@ -1173,9 +1173,11 @@ namespace ZipPla
                         bmwLoadEachPage_DoWork_DEBUG_Phase = 2;
                         var reduceRequest = CanDecodeReduced(e.WorkNumber) ? new ReducedJpegDecodeRequest(originalSize =>
                         {
-                            // 縮小後が表示サイズより大きければよい（等しいと縮小せずに原寸と共有する経路に入るので 1 画素多く求める）
+                            // ZipPla CE: 表示サイズの 2 倍以上で読める場合だけ縮小デコードする。以前は表示サイズ＋1 画素で求め、
+                            // 表示のときに原寸で読み直していた（順に読むとほぼ全ページを書庫から 2 回取り出して 2 回デコードし、表示が粗い→細かいと切り替わった）。
+                            // 2 倍以上あれば原寸から縮小したものと見分けがつかないので、読み直さない（ルーペで原寸が要るときだけ読み直す）
                             var resized = GetResizedSize(originalSize);
-                            return new Size(resized.Width + 1, resized.Height + 1);
+                            return new Size(resized.Width * 2, resized.Height * 2);
                         }) : null;
                         BitmapEx img;
 #if PERFLOG

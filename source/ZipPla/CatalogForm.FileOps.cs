@@ -704,7 +704,7 @@ namespace ZipPla
                 changes = new bool[count];
                 for (var i = 0; i < count; i++)
                 {
-                    changes[i] = paths[i].ToLower() != newPaths[i].ToLower();
+                    changes[i] = paths[i].ToLowerInvariant() != newPaths[i].ToLowerInvariant();
                 }
             }
             else
@@ -712,7 +712,7 @@ namespace ZipPla
                 changes = needToReloadEvenIfFileNameIsNotChanged;
                 for (var i = 0; i < count; i++)
                 {
-                    changes[i] = changes[i] || paths[i].ToLower() != newPaths[i].ToLower();
+                    changes[i] = changes[i] || paths[i].ToLowerInvariant() != newPaths[i].ToLowerInvariant();
                 }
             }
 
@@ -761,7 +761,7 @@ namespace ZipPla
                                 var oldPath = paths[i];
 
 
-                                if (oldPath.ToLower() != path.ToLower()) Program.FileOrDirectoryMove(oldPath, path); // ここで例外が発生した場合 ZipPathArray 等の書き換えは行われない
+                                if (oldPath.ToLowerInvariant() != path.ToLowerInvariant()) Program.FileOrDirectoryMove(oldPath, path); // ここで例外が発生した場合 ZipPathArray 等の書き換えは行われない
 
                                 ZipPathArray[index] = path;
 
@@ -946,7 +946,7 @@ namespace ZipPla
                     {
                         renameTargetsKdkSet.Add(current);
                     }
-                    var oldPathInLower = (from path in oldPathArray select path.ToLower()).ToArray();
+                    var oldPathInLower = (from path in oldPathArray select path.ToLowerInvariant()).ToArray();
                     foreach (var renameTarget in renameTargetsKdkSet)
                     {
                         try
@@ -959,7 +959,7 @@ namespace ZipPla
                             {
                                 var path = item.Path;
                                 if (path == null) continue;
-                                var idx = Array.IndexOf(oldPathInLower, path.ToLower());
+                                var idx = Array.IndexOf(oldPathInLower, path.ToLowerInvariant());
                                 if (idx < 0) continue;
                                 changed = true;
                                 item.Path = newPathArray[idx];

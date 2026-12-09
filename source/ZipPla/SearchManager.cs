@@ -167,7 +167,7 @@ namespace ZipPla
                         }
                         else
                         {
-                            simpleMatchArray[i] = wildcard.ToLower();
+                            simpleMatchArray[i] = wildcard.ToLowerInvariant();
                         }
                     }
                 }

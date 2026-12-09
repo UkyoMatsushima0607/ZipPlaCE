@@ -81,7 +81,7 @@ namespace ZipPla
                 {
                     var preloc = undoBuffer[undoBufferIndex - 1].Location + Path.DirectorySeparatorChar;
                     if (path.StartsWith(preloc) &&
-                        parent.Length >= preloc.Length && parent.Substring(preloc.Length).ToLower() + Path.DirectorySeparatorChar == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLower())
+                        parent.Length >= preloc.Length && parent.Substring(preloc.Length).ToLowerInvariant() + Path.DirectorySeparatorChar == undoBuffer[undoBufferIndex - 1].SelectedFileName.ToLowerInvariant())
                     {
                         btnGoToBack.PerformClick();
                     }

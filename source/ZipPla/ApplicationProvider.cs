@@ -684,7 +684,7 @@ namespace ZipPla
                     clipboardExecutablePath = null;
                     return;
                 }
-                ext = ext.Substring(1).ToLower();
+                ext = ext.Substring(1).ToLowerInvariant();
                 if (ext != "exe" && ext != "bat" && ext != "cmd" && ext != "vbs" && ext != "js" && ext != "wsf" && ext != "lnk")
                 {
                     clipboardExecutablePath = null;
@@ -1057,7 +1057,7 @@ namespace ZipPla
 
             this.catalogForm = catalogForm;
             this.targetPath = targetPath;
-            targetPathInLowerWithSeparator = targetPath.ToLower();
+            targetPathInLowerWithSeparator = targetPath.ToLowerInvariant();
             if (targetPathInLowerWithSeparator.Length == 0 || targetPathInLowerWithSeparator.Last() != Path.DirectorySeparatorChar)
                 targetPathInLowerWithSeparator += Path.DirectorySeparatorChar;
             this.targetAlias = targetAlias;
@@ -1304,10 +1304,10 @@ namespace ZipPla
                 // 移動できないケースでは false を返す
                 // ただし、移動元や移動先が存在しないケースは実際に移動するときのエラーメッセージに任せる
 
-                var srcInLower = path.ToLower();
+                var srcInLower = path.ToLowerInvariant();
                 var dstInLower = targetPathInLowerWithSeparator + Path.GetFileName(srcInLower);
 
-                var parent = Path.GetDirectoryName(path).ToLower();
+                var parent = Path.GetDirectoryName(path).ToLowerInvariant();
                 if (parent.Length == 0 || parent.Last() != Path.DirectorySeparatorChar) parent += Path.DirectorySeparatorChar;
                 return !dstInLower.StartsWith(srcInLower);
             }

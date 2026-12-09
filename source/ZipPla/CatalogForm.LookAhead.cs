@@ -368,9 +368,19 @@ namespace ZipPla
                 {
                     if (Configuration.ConfigFileExists())
                     {
-                        if (BookmarkConfigModifiedDateTime < Configuration.GetLastWriteTimeWithoutFileCheckWithException())
+                        var modified = Configuration.GetLastWriteTimeWithoutFileCheckWithException();
+                        if (BookmarkConfigModifiedDateTime < modified)
                         {
-                            loadBookmarkFromConfig(reload: true);
+                            string section = null;
+                            try { section = Configuration.GetSectionText(typeof(ColoredBookmarkConfig)); } catch { }
+                            if (section != null && section == BookmarkConfigSectionText)
+                            {
+                                BookmarkConfigModifiedDateTime = modified; // ブックマークの節は変わっていない
+                            }
+                            else
+                            {
+                                loadBookmarkFromConfig(reload: true);
+                            }
                         }
                     }
                 }
@@ -513,8 +523,8 @@ namespace ZipPla
                             if (altPos >= 0)
                             {
                                 if (InDirectoryVirtualDirectoryOrSmartDirectory) break;
-                                var parent = path.Substring(0, altPos).ToLower();
-                                var cd = currentLocation?.ToLower();
+                                var parent = path.Substring(0, altPos).ToLowerInvariant();
+                                var cd = currentLocation?.ToLowerInvariant();
                                 if (string.IsNullOrEmpty(cd)) break;
                                 var last = cd.Last();
                                 if (last == Path.DirectorySeparatorChar || last == Path.AltDirectorySeparatorChar)
@@ -531,7 +541,7 @@ namespace ZipPla
                                     string parent;
                                     try
                                     {
-                                        parent = Path.GetDirectoryName(path).ToLower();
+                                        parent = Path.GetDirectoryName(path).ToLowerInvariant();
 
                                         // ルートの場合に必要な処理
                                         if (parent[parent.Length - 1] == Path.DirectorySeparatorChar)
@@ -543,7 +553,7 @@ namespace ZipPla
                                     {
                                         break;
                                     }
-                                    var cd = currentLocation?.ToLower();
+                                    var cd = currentLocation?.ToLowerInvariant();
                                     if (string.IsNullOrEmpty(cd)) break;
                                     var last = cd.Last();
                                     if (last == Path.DirectorySeparatorChar || last == Path.AltDirectorySeparatorChar)
@@ -618,8 +628,8 @@ namespace ZipPla
                                 {
                                     GPSizeThumbnail.ExitedEditing(path);
                                 }
-                                if (now_ == null) GPSizeThumbnail.Editing(path);
-                                else
+                                // ZipPla CE: 以前は失敗したときに GPSizeThumbnail.Editing を呼んで結果を捨てていた（小文字化と最終アクセス日時の問い合わせだけが残る）
+                                if (now_ != null)
                                 {
                                     var now = (DateTime)now_;
                                     try
@@ -631,32 +641,7 @@ namespace ZipPla
                                                 if (ZipPathArray != null)
                                                 {
                                                     var index = Array.IndexOf(ZipPathArray, path);
-                                                    if (index >= 0)
-                                                    {
-                                                        LastAccessTimeArray[index] = now;
-                                                        var cul = Message.CurrentLanguage;
-                                                        var ds = tvCatalog.DataIndexToShowIndex;
-                                                        if (ds != null && ds.Length > index)
-                                                        {
-                                                            var showIndex = ds[index];
-                                                            if (showIndex >= 0)
-                                                            {
-                                                                setFileListText(showIndex, tbcAccessTime, getShortTimeString(now, cul));
-
-                                                                if (sortMode == SortMode.AccessedInAsc || sortMode == SortMode.AccessedInDesc)
-                                                                {
-                                                                    var s2d = tvCatalog.ShowIndexToDataIndex;
-                                                                    var sign = sortMode == SortMode.AccessedInAsc ? 1 : -1;
-                                                                    if (showIndex > 0 && showIndex - 1 < s2d.Length && sign * DateTime.Compare(LastAccessTimeArray[s2d[showIndex - 1]], now) > 0 ||
-                                                                    showIndex + 1 < s2d.Length && sign * DateTime.Compare(now, LastAccessTimeArray[s2d[showIndex + 1]]) > 0)
-                                                                    {
-                                                                        tbcAccessTime.HeaderCell.SortGlyphDirection = SortOrder.None;
-                                                                        cbSortBy.SelectedIndex = -1;
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                    if (index >= 0) applyLastAccessTime(index, now);
                                                 }
                                             }
 
@@ -679,14 +664,14 @@ namespace ZipPla
                         }
 
                         // 親の変更がかかった場合
-                        if (!CreatingZipPathArray && currentLocation?.ToLower() == newold.Old?.ToLower())
+                        if (!CreatingZipPathArray && currentLocation?.ToLowerInvariant() == newold.Old?.ToLowerInvariant())
                         {
                             try
                             {
                                 var newPath = newold.New;
                                 Invoke(new MethodInvoker(() =>
                                 {
-                                    if (!CreatingZipPathArray && currentLocation?.ToLower() == newold.Old?.ToLower()) // 二重チェック
+                                    if (!CreatingZipPathArray && currentLocation?.ToLowerInvariant() == newold.Old?.ToLowerInvariant()) // 二重チェック
                                     {
                                         UpdatePreview(renamedLocation: newPath);
                                     }
@@ -700,9 +685,9 @@ namespace ZipPla
                     {
                         if (location == null)
                         {
-                            location = currentLocation?.ToLower();
+                            location = currentLocation?.ToLowerInvariant();
                         }
-                        var currentSor = newold.Sor.ToLower() == location;
+                        var currentSor = newold.Sor.ToLowerInvariant() == location;
                         if (currentSor || (LoadLastViewedPageFromHistory && InDirectoryVirtualDirectoryOrSmartDirectory))
                         {
                             try

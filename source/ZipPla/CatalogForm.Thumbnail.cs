@@ -114,7 +114,7 @@ namespace ZipPla
 
         public const int MetaPageCount_NotBook = -2;
 
-        internal Bitmap GetThumbnail(string zipPath, bool isDir, BackgroundWorker backgroundWorker, out bool plainFile, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, ref MovieInfo movieInfo, bool existsHeader)
+        internal Bitmap GetThumbnail(string zipPath, bool isDir, BackgroundWorker backgroundWorker, out bool plainFile, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, ref MovieInfo movieInfo, FileStat stat = null)
         {
             var altSepPos = zipPath.IndexOf(Path.AltDirectorySeparatorChar);
 
@@ -265,18 +265,12 @@ namespace ZipPla
                         Bitmap result;
                         if (isDir && SubfolderIsFullDisplayed() || !isDir && ArchiveLoadLevel == ItemLoadLevel.Full)
                         {
-                            result = GetArchiveThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo);
+                            result = GetArchiveThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo, stat);
                         }
                         else
                         {
-                            if (!existsHeader)
-                            {
-                                getFileCount(out filecount, zipPath);
-                            }
-                            else
-                            {
-                                filecount = -1;
-                            }
+                            // 件数などのヘッダーはヘッダーのジョブが別に読む。ここで読んでも呼び出し側は捨てるだけなので読まない
+                            filecount = -1;
                             result = null;
                         }
                         return result;
@@ -299,14 +293,10 @@ namespace ZipPla
 
                         if (loadThumbnail)
                         {
-                            return GetImageThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo);
+                            return GetImageThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo, stat);
                         }
                         else
                         {
-                            if (isImage && !existsHeader)
-                            {
-                                getImageHeader(out imageInfo, zipPath);
-                            }
                             filecount = MetaPageCount_NotBook;
                             return null;
                         }
@@ -315,14 +305,10 @@ namespace ZipPla
                     {
                         if (VideoLoadLevel == ItemLoadLevel.Full)
                         {
-                            return GetMovieThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo, ref movieInfo);
+                            return GetMovieThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo, ref movieInfo, stat: stat);
                         }
                         else
                         {
-                            if (!existsHeader)
-                            {
-                                getMovieHeader(out movieInfo, zipPath);
-                            }
                             filecount = MetaPageCount_NotBook;
                             return null;
                         }
@@ -332,7 +318,7 @@ namespace ZipPla
                         plainFile = true;
                         if (OtherLoadLevel == ItemLoadLevel.Full)
                         {
-                            return GetOtherFileThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo);
+                            return GetOtherFileThumbnail(zipPath, backgroundWorker, out filecount, out loadError, out fileSize, out imageInfo, stat);
                         }
                         else
                         {
@@ -402,12 +388,12 @@ namespace ZipPla
             }
         }
 
-        private Bitmap GetMovieThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, ref MovieInfo movieInfo, Func<TimeSpan, TimeSpan> positionProvider = null)
+        private Bitmap GetMovieThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, ref MovieInfo movieInfo, Func<TimeSpan, TimeSpan> positionProvider = null, FileStat stat = null)
         {
             filecount = MetaPageCount_NotBook;
             try
             {
-                fileSize = (new FileInfo(zipPath)).Length;
+                fileSize = stat != null ? stat.Length : (new FileInfo(zipPath)).Length;
             }
             catch
             {
@@ -443,7 +429,7 @@ namespace ZipPla
                     Bitmap result;
                     byte[] data;
                     Fraction thumbnailCachePixelRatio;
-                    if (thumbnailCache != null && GPSizeThumbnail.TryGet(thumbnailCache, zipPath, index, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, out result, out thumbnailCachePixelRatio, out data))
+                    if (thumbnailCache != null && GPSizeThumbnail.TryGet(thumbnailCache, zipPath, index, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, out result, out thumbnailCachePixelRatio, out data, stat?.LastWriteTime))
                     {
                         using (result)
                         {
@@ -468,7 +454,7 @@ namespace ZipPla
                         imageInfo = null;
                         Bitmap resized;
                         Fraction resizedRatio;
-                        if (thumbnailCache != null && GPSizeThumbnail.TrySet(thumbnailCache, zipPath, index, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, true, img, movieInfo.SAR, movieInfo.ToData(), out resized, out resizedRatio))
+                        if (thumbnailCache != null && GPSizeThumbnail.TrySet(thumbnailCache, zipPath, index, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, true, img, movieInfo.SAR, movieInfo.ToData(), out resized, out resizedRatio, stat?.LastWriteTime))
                         {
                             try
                             {
@@ -557,7 +543,7 @@ namespace ZipPla
             return TimeSpan.FromSeconds(srcPosition.TotalSeconds / 3);
         }
 
-        private Bitmap GetOtherFileThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo)
+        private Bitmap GetOtherFileThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, FileStat stat = null)
         {
             filecount = MetaPageCount_NotBook;
             fileSize = -1;
@@ -568,7 +554,7 @@ namespace ZipPla
                 imageInfo = null;
                 try
                 {
-                    fileSize = (new FileInfo(zipPath)).Length;
+                    fileSize = stat != null ? stat.Length : (new FileInfo(zipPath)).Length;
                 }
                 catch { }
                 var b = GetFileBackBrush(zipPath);
@@ -587,12 +573,12 @@ namespace ZipPla
 
         }
 
-        private Bitmap GetImageThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo)
+        private Bitmap GetImageThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, FileStat stat = null)
         {
             filecount = MetaPageCount_NotBook;
             try
             {
-                fileSize = (new FileInfo(zipPath)).Length;
+                fileSize = stat != null ? stat.Length : (new FileInfo(zipPath)).Length;
             }
             catch
             {
@@ -609,7 +595,7 @@ namespace ZipPla
 #if PERFLOG
                     var perfT = PerfTrace.Now();
 #endif
-                    var cacheHit = GPSizeThumbnail.TryGet(thumbnailCache, zipPath, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, out img, out data, out focusCache) && ImageInfo.TryParseData(data, out imageInfo);
+                    var cacheHit = GPSizeThumbnail.TryGet(thumbnailCache, zipPath, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox, out img, out data, out focusCache, stat?.LastWriteTime) && ImageInfo.TryParseData(data, out imageInfo);
 #if PERFLOG
                     PerfTrace.AddStage(cacheHit ? "cacheGetHit" : "cacheGetMiss", PerfTrace.Now() - perfT);
 #endif
@@ -631,7 +617,7 @@ namespace ZipPla
 #endif
                         Bitmap img2;
                         if (GPSizeThumbnail.TrySet(thumbnailCache, zipPath, -1, tvCatalog.ThumbnailSize, currentClipMode == ClipMode.Letterbox,
-                            !ImageLoader.IsLowLoad(zipPath), img, imageInfo.ToData(), out img2))
+                            !ImageLoader.IsLowLoad(zipPath), img, imageInfo.ToData(), out img2, stat?.LastWriteTime))
                         {
                             img.Dispose();
                             img = img2;
@@ -953,9 +939,9 @@ namespace ZipPla
             return GetArchiveThumbnail(zipPath, null, -1, -1, (float)ratio, out fileCount, out loadError, out fileSize, out imageInfo);
         }
 
-        private Bitmap GetArchiveThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo)
+        private Bitmap GetArchiveThumbnail(string zipPath, BackgroundWorker backgroundWorker, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, FileStat stat = null)
         {
-            return GetArchiveThumbnail(zipPath, backgroundWorker, tvCatalog.ThumbnailWidth, tvCatalog.ThumbnailHeight, -1, out filecount, out loadError, out fileSize, out imageInfo);
+            return GetArchiveThumbnail(zipPath, backgroundWorker, tvCatalog.ThumbnailWidth, tvCatalog.ThumbnailHeight, -1, out filecount, out loadError, out fileSize, out imageInfo, stat);
         }
 
         private static readonly bool SystemColorsWindowIsNearToWhite = ZipTag.NearToWhite(SystemColors.Window);
@@ -975,7 +961,7 @@ namespace ZipPla
             return SystemColorsWindowIsNearToWhite ? Brushes.Black : Brushes.White;// Brushes.LightYellow;
         }
 
-        private Bitmap GetArchiveThumbnail(string zipPath, BackgroundWorker backgroundWorker, int width, int height, double ratio, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo)
+        private Bitmap GetArchiveThumbnail(string zipPath, BackgroundWorker backgroundWorker, int width, int height, double ratio, out int filecount, out LoadResult loadError, out long fileSize, out ImageInfo imageInfo, FileStat stat = null)
         {
             var givenSize = width > 0 && height > 0;
             loadError = LoadResult.Success;
@@ -985,13 +971,11 @@ namespace ZipPla
             fileSize = -1;
             try
             {
-                isDirectory = Directory.Exists(zipPath);
-                if (isDirectory)
+                // ZipPla CE: 呼び出し側で取った FileStat があれば問い合わせない
+                isDirectory = stat != null ? stat.IsDirectory : Directory.Exists(zipPath);
+                if (!isDirectory)
                 {
-                }
-                else
-                {
-                    fileSize = new FileInfo(zipPath).Length;
+                    fileSize = stat != null ? stat.Length : new FileInfo(zipPath).Length;
                 }
 
                 double MaxPoint = double.NegativeInfinity;
@@ -1047,7 +1031,7 @@ namespace ZipPla
                     Bitmap got;
                     byte[] data;
                     if (GPSizeThumbnail.TryGet(thumbnailCache, zipPath, indexWithAIAInfo,
-                        requiredSize, localClipMode == ClipMode.Letterbox, out got, out data, out archiveFocusCache))
+                        requiredSize, localClipMode == ClipMode.Letterbox, out got, out data, out archiveFocusCache, stat?.LastWriteTime))
                     {
                         try
                         {
@@ -1262,7 +1246,7 @@ namespace ZipPla
                     var mpiBitmap = MaxPointImage as Bitmap;
                     if (mpiBitmap != null)
                     {
-                        if (GPSizeThumbnail.TrySet(thumbnailCache, zipPath, indexWithAIAInfo, requiredSize, localClipMode == ClipMode.Letterbox, true, mpiBitmap, fileCountToData(filecount, isZipPlaImageData), out img2))
+                        if (GPSizeThumbnail.TrySet(thumbnailCache, zipPath, indexWithAIAInfo, requiredSize, localClipMode == ClipMode.Letterbox, true, mpiBitmap, fileCountToData(filecount, isZipPlaImageData), out img2, stat?.LastWriteTime))
                         {
                             MaxPointImage.Dispose();
                             MaxPointImage = img2;
@@ -1273,7 +1257,7 @@ namespace ZipPla
                     {
                         using (mpiBitmap = new Bitmap(MaxPointImage))
                         {
-                            if (GPSizeThumbnail.TrySet(thumbnailCache, zipPath, indexWithAIAInfo, requiredSize, localClipMode == ClipMode.Letterbox, true, mpiBitmap, fileCountToData(filecount, isZipPlaImageData), out img2))
+                            if (GPSizeThumbnail.TrySet(thumbnailCache, zipPath, indexWithAIAInfo, requiredSize, localClipMode == ClipMode.Letterbox, true, mpiBitmap, fileCountToData(filecount, isZipPlaImageData), out img2, stat?.LastWriteTime))
                             {
                                 MaxPointImage.Dispose();
                                 MaxPointImage = img2;

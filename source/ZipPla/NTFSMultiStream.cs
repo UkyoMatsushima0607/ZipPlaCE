@@ -24,10 +24,40 @@ namespace ZipPla
         private FileStream fileStream;
 
         public NTFSMultiStream(string fileName, string streamName, FileAccess access)
+            : this(GetFileHandle(fileName, streamName, access), access)
         {
-            fileHandle = GetFileHandle(fileName, streamName, access);
+        }
+
+        private NTFSMultiStream(IntPtr handle, FileAccess access)
+        {
+            fileHandle = handle;
             safeFileHandle = new SafeFileHandle(fileHandle, ownsHandle: true);
-            fileStream = new FileStream(safeFileHandle, access);
+            // 呼び出し側は全体を一度に読むので、FileStream の内部バッファ（4 KB）は持たない
+            fileStream = new FileStream(safeFileHandle, access, access == FileAccess.Read ? 1 : 4096);
+        }
+
+        /// <summary>
+        /// ZipPla CE: 読み取り用に開く。ストリームがなければ例外を出さずに null を返す。
+        /// Exists で確かめてから開き直すと CreateFile が 2 回になるので、1 回で済ませる
+        /// </summary>
+        public static NTFSMultiStream TryOpenRead(string fileName, string streamName)
+        {
+            IntPtr handle;
+            try
+            {
+                handle = CreateFile(fileName + ":" + streamName,
+                                DesiredAccess.GENERIC_READ,
+                                ShareMode.FILE_SHARE_READ, 0,
+                                CreationDisposition.OPEN_EXISTING,
+                                FlagsAndAttributes.FILE_ATTRIBUTE_NORMAL,
+                                IntPtr.Zero);
+            }
+            catch
+            {
+                return null;
+            }
+            if (handle == INVALID_HANDLE_VALUE) return null;
+            return new NTFSMultiStream(handle, FileAccess.Read);
         }
         
         private static IntPtr GetFileHandle(string fileName, string streamName, FileAccess access)
@@ -164,7 +194,12 @@ namespace ZipPla
         /// <param name="preserveTimes">ZipPla CE: true なら、このハンドルでの操作で元ファイルの更新日時・最終アクセス日時が変わらないようにする（K34）。
         /// SetFileTime に 0xFFFFFFFF を渡すと、そのハンドルでの以後の操作でファイルシステムが日時を更新しなくなる</param>
         public static StreamWriteResult WriteFile(string fileName, string streamName, byte[] buff, bool preserveTimes)
+            => WriteFile(fileName, streamName, buff, buff.Length, preserveTimes);
+
+        /// <param name="count">ZipPla CE: buff の先頭から書くバイト数（MemoryStream.GetBuffer をそのまま渡せるように）</param>
+        public static StreamWriteResult WriteFile(string fileName, string streamName, byte[] buff, int count, bool preserveTimes)
         {
+            if (count < 0 || count > buff.Length) throw new ArgumentOutOfRangeException(nameof(count));
             var fileHandle = GetFileHandle(fileName, streamName, FileAccess.Write);
             if (fileHandle == INVALID_HANDLE_VALUE) return StreamWriteResult.NotEdited;
             try
@@ -176,8 +211,8 @@ namespace ZipPla
                     SetFileTime(fileHandle, IntPtr.Zero, ref keep, ref keep2); // 失敗しても書き込みは続ける（呼び出し側が日時を確かめて戻す）
                 }
                 uint written = 0;
-                var result = WriteFile(fileHandle, buff, (uint)buff.Length, ref written, IntPtr.Zero);
-                if (result && written == buff.Length) return StreamWriteResult.Success;
+                var result = WriteFile(fileHandle, buff, (uint)count, ref written, IntPtr.Zero);
+                if (result && written == count) return StreamWriteResult.Success;
                 else return StreamWriteResult.FaildInEditing;
             }
             finally

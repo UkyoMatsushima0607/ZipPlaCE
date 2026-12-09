@@ -101,6 +101,7 @@
       <DependentUpon>CatalogForm.cs</DependentUpon>
     </Compile>
     <Compile Include="PerfLog.cs" />
+    <Compile Include="FastFile.cs" />
     <Compile Include="StreamUtil.cs" />
     <Compile Include="CatalogItemArrays.cs" />
     <Compile Include="PrefetchScheduler.cs" />

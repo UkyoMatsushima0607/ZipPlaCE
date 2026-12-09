@@ -164,7 +164,7 @@ namespace Common
         {
             try
             {
-                if (Path.GetExtension(path).ToLower() == ".lnk" & File.Exists(path))
+                if (Path.GetExtension(path).ToLowerInvariant() == ".lnk" & File.Exists(path))
                 {
                     var link = new ShellLink();
                     ((IPersistFile)link).Load(path, STGM_READ);

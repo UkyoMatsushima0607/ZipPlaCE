@@ -137,7 +137,7 @@ namespace ZipPla
         {
             try
             {
-                HistorySorPathInLowerCase = Program.HistorySorPath.ToLower();
+                HistorySorPathInLowerCase = Program.HistorySorPath.ToLowerInvariant();
                 var user = Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
                 if (user.EndsWith(Path.DirectorySeparatorChar.ToString()) || user.EndsWith(Path.DirectorySeparatorChar.ToString()))
                 {
@@ -154,7 +154,7 @@ namespace ZipPla
         public static string GetDisplayName(string path)
         {
             if (path == null) path = "";
-            var pathToLower = path.ToLower();
+            var pathToLower = path.ToLowerInvariant();
             if (pathToLower == HistorySorPathInLowerCase)
             {
                 return $"<{Message.History}>";

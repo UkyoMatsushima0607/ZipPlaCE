@@ -544,12 +544,16 @@ namespace ZipPla
         private Action bmwMakePreviewRunWorkerStartingFinalAction = null;
 
         DateTime BookmarkConfigModifiedDateTime = DateTime.MinValue;
+        // ZipPla CE: 最後に読み書きしたときのブックマークの節の中身。config.xml の更新日時が変わっても、
+        // ほかの節（ビューアやタグの設定など）の書き込みならブックマークの一覧を作り直さない（作り直すと選択も失われていた）
+        string BookmarkConfigSectionText = null;
 
         private bool SetBookmarkConfigModifiedDateTimeFromFile()
         {
             try
             {
                 BookmarkConfigModifiedDateTime = Configuration.GetLastWriteTimeWithoutFileCheckWithException();
+                try { BookmarkConfigSectionText = Configuration.GetSectionText(typeof(ColoredBookmarkConfig)); } catch { BookmarkConfigSectionText = null; }
                 return true;
             }
             catch (Exception ex)
@@ -917,7 +921,7 @@ namespace ZipPla
                     if (selectedCount == 1)
                     {
                         var path = (selectedRows[0].Cells[tbcDirectoryName.Index].Value as ColoredBookmark)?.SimpleBookmark?.Location;
-                        editSmartFolderToolStripMenuItem.Visible = path?.ToLower()?.EndsWith("." + SmartFolder.ExtensionWithoutPeriodInLower) == true && FileExistsWithoutException(path);
+                        editSmartFolderToolStripMenuItem.Visible = path?.ToLowerInvariant()?.EndsWith("." + SmartFolder.ExtensionWithoutPeriodInLower) == true && FileExistsWithoutException(path);
                     }
                     else
                     {

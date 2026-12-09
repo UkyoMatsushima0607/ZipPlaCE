@@ -272,11 +272,13 @@ namespace ZipPla
                 // 縮小デコードしたページは原寸を持っていないので、原寸を捨てたのと同じ扱いにする（表示の近くに来たら原寸を読み直す）（C5）
                 // 縮小デコードしたかは結果と一緒に受け取る（Y21。以前は共有の配列から読んだので、完了イベントの前に始まった同じページの次のジョブが
                 // false に戻すと、縮小デコードの画質のまま原寸ありの扱いになり、原寸で読み直されなかった）
+                // ZipPla CE: 縮小デコードは表示サイズの 2 倍以上で読んだときだけ行うので、画質のための読み直しは要らない。
+                // 原寸を捨てたページ（Discarded）と同じく、ルーペで原寸が要るときだけ読み直す
                 var reduced = image.ReducedDecoded;
-                if (OriginalStateArray != null) OriginalStateArray[idx] = reduced ? OriginalState_Trimmed : OriginalState_Kept;
+                if (OriginalStateArray != null) OriginalStateArray[idx] = reduced ? OriginalState_Discarded : OriginalState_Kept;
                 TrimOriginals();
-                // 読んでいる間に表示の近くに来ていた場合は、すぐに原寸を読み直させる
-                if (reduced && TryGetOriginalProtectedRange(out var protectStart, out var protectStop) && protectStart <= idx && idx < protectStop)
+                // 読んでいる間に、ルーペのために原寸を残す範囲に来ていた場合は、すぐに原寸を読み直させる
+                if (reduced && magnifierWanted && TryGetOriginalProtectedRange(out var protectStart, out var protectStop) && protectStart <= idx && idx < protectStop)
                 {
                     ReloadTrimmedOriginalsNearCurrent();
                 }

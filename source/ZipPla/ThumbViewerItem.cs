@@ -190,7 +190,13 @@ namespace ZipPla
                 var perfStart = Stopwatch.GetTimestamp();
 #endif
                 CatalogForm.LoadResult taskLoadResult = CatalogForm.LoadResult.LoadError;
-                result = await Task.Run(() => catalog.GetThumbnail(path, Directory.Exists(path), null, out _, out _, out taskLoadResult, out _, out _, ref info, false));
+                result = await Task.Run(() =>
+                {
+                    // ZipPla CE: 属性・大きさ・更新日時を 1 回の問い合わせで取り、キャッシュの照合まで使い回す。
+                    // 更新日時を読み始める前に取るので、読んでいる途中で保存されたファイルの古い画像を新しい日時で残さない
+                    var stat = CatalogForm.FileStat.TryGet(path);
+                    return catalog.GetThumbnail(path, stat != null && stat.IsDirectory, null, out _, out _, out taskLoadResult, out _, out _, ref info, stat);
+                });
                 loadResult = taskLoadResult;
 #if PERFLOG
                 PerfTrace.AddGenerate(Stopwatch.GetTimestamp() - perfStart);

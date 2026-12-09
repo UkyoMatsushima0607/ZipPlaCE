@@ -58,7 +58,7 @@ namespace garu.Util
                 where f.Length > 2 && f.StartsWith("*.")
                 let res = f.Substring(2)
                 where !res.Contains('.')
-                select res.ToLower());
+                select res.ToLowerInvariant());
             SupportExtensions = extensions.ToArray();
             */
 		}
@@ -76,7 +76,7 @@ namespace garu.Util
                         var e2 = extension.Substring(2);
                         if (!e2.Contains('.'))
                         {
-                            e2 = e2.ToLower();
+                            e2 = e2.ToLowerInvariant();
                             if (!result.ContainsKey(e2))
                             {
                                 result[e2] = spiName;
@@ -105,7 +105,7 @@ namespace garu.Util
             {
                 var len = spiPath.Length;
                 if (len <= 4) continue;
-                var ext = spiPath.Substring(len - 4, 4).ToLower();
+                var ext = spiPath.Substring(len - 4, 4).ToLowerInvariant();
                 if ((ext == ".spi" || is64 && ext == ".sph") && (allowUntested || isTestedPlugin(spiPath)))
                 {
 
