@@ -943,9 +943,12 @@ namespace ZipPla
                         }
                     case ".dds":
                     case ".tga":
+                        // 拡張子を渡す（W6）。渡さないと先頭のバイトで形式を見分けるが、TGA は見分けられず、書庫の中の .tga がいつも読めなかった（ファイル版は拡張子を渡している）。
+                        // TGA の読み込みは今の位置から読むので、先頭に戻しておく（DDS は自分で先頭に戻す）
                         if (stream.CanSeek)
                         {
-                            using (var image = new ImageEngineImage(stream))
+                            stream.Position = 0;
+                            using (var image = new ImageEngineImage(stream, extension))
                             {
                                 var result = image.GetGDIBitmap(ignoreAlpha: false, mergeAlpha: false);
                                 imageInfo = GetImageInfo(result);
@@ -957,7 +960,8 @@ namespace ZipPla
                             using (var ms = new MemoryStream())
                             {
                                 stream.CopyTo(ms);
-                                using (var image = new ImageEngineImage(ms))
+                                ms.Position = 0;
+                                using (var image = new ImageEngineImage(ms, extension))
                                 {
                                     var result = image.GetGDIBitmap(ignoreAlpha: false, mergeAlpha: false);
                                     imageInfo = GetImageInfo(result);

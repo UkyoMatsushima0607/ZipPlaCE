@@ -13,7 +13,7 @@ namespace ZipPla
 {
     public static class WindowsMediaPhoto
     {
-        public static readonly string[] SupportExtensionsInLowerWithoutPeriod = new string[] { "wdp", "hdf", "jxr" };
+        public static readonly string[] SupportExtensionsInLowerWithoutPeriod = new string[] { "wdp", "hdp", "jxr" }; // JPEG XR（W8。以前は "hdf" で、.hdp が読めず、HDF 形式のデータが画像として一覧に出ていた）
         
         public static Bitmap Load(string fileName)
         {

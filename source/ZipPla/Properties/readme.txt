@@ -31,7 +31,7 @@
 	任意のファイルを管理することができますが、以下のファイルはサムネイルの表示・内蔵ビューアによる閲覧も可能です。
 
 	圧縮ファイル／PDF ファイル： zip/rar/7z/cab/tar/cbz/cbr/epub/pdf/rar5/lzh（※１，※２）
-	画像ファイル： bmp/gif/jpeg/png/apng/wdp/hdf/jxr/exf/tiff/ico/emf/wmf/dds/tga/psd/jp2/webp（※３，※４）
+	画像ファイル： bmp/gif/jpeg/png/apng/wdp/hdp/jxr/exf/tiff/ico/emf/wmf/dds/tga/psd/jp2/webp（※３，※４）
 
 	以下のファイルのサムネイルも表示できます。
 	

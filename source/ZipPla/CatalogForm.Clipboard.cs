@@ -599,7 +599,7 @@ namespace ZipPla
                             {
                                 try
                                 {
-                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)fileTime.dwLowDateTime);
+                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)(uint)fileTime.dwLowDateTime);
                                     File.SetCreationTime(path, dateTime);
                                 }
                                 catch (ArgumentOutOfRangeException)
@@ -612,7 +612,7 @@ namespace ZipPla
                             {
                                 try
                                 {
-                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)fileTime.dwLowDateTime);
+                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)(uint)fileTime.dwLowDateTime);
                                     File.SetLastAccessTime(path, dateTime);
                                 }
                                 catch (ArgumentOutOfRangeException)
@@ -625,7 +625,7 @@ namespace ZipPla
                             {
                                 try
                                 {
-                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)fileTime.dwLowDateTime);
+                                    var dateTime = DateTime.FromFileTime(((long)fileTime.dwHighDateTime) << 32 | (long)(uint)fileTime.dwLowDateTime);
                                     File.SetLastWriteTime(path, dateTime);
                                 }
                                 catch (ArgumentOutOfRangeException)
