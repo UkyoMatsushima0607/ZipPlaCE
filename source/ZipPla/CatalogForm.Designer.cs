@@ -2920,7 +2920,7 @@
             this.iconToolStripMenuItem.Name = "iconToolStripMenuItem";
             this.iconToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.iconToolStripMenuItem.Text = "Icon";
-            this.iconToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.iconToolStripMenuItem.Click += new System.EventHandler(this.iconToolStripMenuItem_Click);
             // 
             // fileNameToolStripMenuItem
             // 
@@ -2936,7 +2936,7 @@
             this.pageToolStripMenuItem.Name = "pageToolStripMenuItem";
             this.pageToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.pageToolStripMenuItem.Text = "Page";
-            this.pageToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.pageToolStripMenuItem.Click += new System.EventHandler(this.pageToolStripMenuItem_Click);
             // 
             // ratingHeaderRightClickToolStripMenuItem
             // 
@@ -2950,70 +2950,70 @@
             this.dateCreatedToolStripMenuItem.Name = "dateCreatedToolStripMenuItem";
             this.dateCreatedToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.dateCreatedToolStripMenuItem.Text = "Date created";
-            this.dateCreatedToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.dateCreatedToolStripMenuItem.Click += new System.EventHandler(this.dateCreatedToolStripMenuItem_Click);
             // 
             // accessTimeToolStripMenuItem
             // 
             this.accessTimeToolStripMenuItem.Name = "accessTimeToolStripMenuItem";
             this.accessTimeToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.accessTimeToolStripMenuItem.Text = "Date accessed";
-            this.accessTimeToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.accessTimeToolStripMenuItem.Click += new System.EventHandler(this.accessTimeToolStripMenuItem_Click);
             // 
             // writeTimeToolStripMenuItem
             // 
             this.writeTimeToolStripMenuItem.Name = "writeTimeToolStripMenuItem";
             this.writeTimeToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.writeTimeToolStripMenuItem.Text = "Date modified";
-            this.writeTimeToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.writeTimeToolStripMenuItem.Click += new System.EventHandler(this.writeTimeToolStripMenuItem_Click);
             // 
             // sizeToolStripMenuItem
             // 
             this.sizeToolStripMenuItem.Name = "sizeToolStripMenuItem";
             this.sizeToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.sizeToolStripMenuItem.Text = "Size";
-            this.sizeToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.sizeToolStripMenuItem.Click += new System.EventHandler(this.sizeToolStripMenuItem_Click);
             // 
             // resolutionToolStripMenuItem
             // 
             this.resolutionToolStripMenuItem.Name = "resolutionToolStripMenuItem";
             this.resolutionToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.resolutionToolStripMenuItem.Text = "Resolution";
-            this.resolutionToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.resolutionToolStripMenuItem.Click += new System.EventHandler(this.resolutionToolStripMenuItem_Click);
             // 
             // ratioToolStripMenuItem
             // 
             this.ratioToolStripMenuItem.Name = "ratioToolStripMenuItem";
             this.ratioToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.ratioToolStripMenuItem.Text = "Ratio";
-            this.ratioToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.ratioToolStripMenuItem.Click += new System.EventHandler(this.ratioToolStripMenuItem_Click);
             // 
             // widthToolStripMenuItem
             // 
             this.widthToolStripMenuItem.Name = "widthToolStripMenuItem";
             this.widthToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.widthToolStripMenuItem.Text = "Width";
-            this.widthToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.widthToolStripMenuItem.Click += new System.EventHandler(this.widthToolStripMenuItem_Click);
             // 
             // heightToolStripMenuItem
             // 
             this.heightToolStripMenuItem.Name = "heightToolStripMenuItem";
             this.heightToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.heightToolStripMenuItem.Text = "Height";
-            this.heightToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.heightToolStripMenuItem.Click += new System.EventHandler(this.heightToolStripMenuItem_Click);
             // 
             // lengthToolStripMenuItem
             // 
             this.lengthToolStripMenuItem.Name = "lengthToolStripMenuItem";
             this.lengthToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.lengthToolStripMenuItem.Text = "Length";
-            this.lengthToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.lengthToolStripMenuItem.Click += new System.EventHandler(this.lengthToolStripMenuItem_Click);
             // 
             // fPSToolStripMenuItem
             // 
             this.fPSToolStripMenuItem.Name = "fPSToolStripMenuItem";
             this.fPSToolStripMenuItem.Size = new System.Drawing.Size(148, 22);
             this.fPSToolStripMenuItem.Text = "FPS";
-            this.fPSToolStripMenuItem.Click += new System.EventHandler(this.columnVisibilityToolStripMenuItem_Click);
+            this.fPSToolStripMenuItem.Click += new System.EventHandler(this.fPSToolStripMenuItem_Click);
             // 
             // btnGoToBack
             // 
