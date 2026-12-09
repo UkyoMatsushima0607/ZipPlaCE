@@ -16,15 +16,9 @@ namespace WilsonProgramming
     {
         public ExplorerTreeView()
         {
-#if RUNTIME
-            ZipPla.Program.RunTimeMeasure.Block("ExplorerTreeView Initialize");
-#endif
             InitializeComponent();
 
             treeWnd.BorderStyle = base.BorderStyle;
-#if RUNTIME
-            ZipPla.Program.RunTimeMeasure.Block("InitializeComponent");
-#endif
         }
 
         //Form owner;
@@ -65,9 +59,7 @@ namespace WilsonProgramming
                 Initialize(loadingString);
                 if (string.IsNullOrEmpty(path)) return path;
 
-#if AUTOBUILD
                 try
-#endif
                 {
                     int subPos = 0;
                     TreeNode node = null;
@@ -336,12 +328,10 @@ namespace WilsonProgramming
                         node = nextNode;
                     }
                 }
-#if AUTOBUILD
                 catch
                 {
                     return null;
                 }
-#endif
             }
             finally
             {
