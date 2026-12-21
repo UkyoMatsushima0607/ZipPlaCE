@@ -284,7 +284,8 @@ namespace ZipPla
                     bool processExited;
                     try
                     {
-                        processExited = waitingProcess == null || waitingProcess.HasExited;
+                        // 待機ビューアの起動中（waitingProcess が null）は終了したとみなさない
+                        processExited = waitingProcess == null ? !PrepareLookAheadProcess_Starting : waitingProcess.HasExited;
                     }
                     catch
                     {
@@ -807,6 +808,9 @@ namespace ZipPla
 
         private Process waitingProcess = null;
 
+        /// <summary>PrepareLookAheadProcess が待機ビューアを起動している途中（このあいだ waitingProcess は null）</summary>
+        private bool PrepareLookAheadProcess_Starting = false;
+
         private CatalogIpcServer currentIpcChanne = null; // 名前付きパイプのサーバー（P3。以前は .NET Remoting の IpcServerChannel）
 
         private IpcReportFromViewerToCatalog reportFromViewerToCatalog = null;
@@ -822,6 +826,11 @@ namespace ZipPla
         void PrepareLookAheadProcess(/*DateTime iniModified,*/ bool forcePrepare = false)
         {
             if (!forcePrepare && !AllowReadAheadProcess) return;
+            // 起動の途中（Process.Start の中でメッセージが処理されたとき）に呼ばれた場合は何もしない。
+            // 起動中は waitingProcess が null なので、CheckAndRecoverWaitingProcess などが「待機ビューアがない」と見て呼んでくる。
+            // ここでもう 1 つ起動すると、外側の呼び出しが waitingProcess を上書きして、内側で起動した待機ビューアが残る。
+            // lookAheadInfo は起動の前に新しく作ってあるので、外側の起動が終われば呼び出し元の期待どおりになる
+            if (PrepareLookAheadProcess_Starting) return;
 
             // チャンネル登録及び ViewerForm 用プロセスからの連絡用オブジェクト登録
             if (currentIpcChanne == null)
@@ -861,7 +870,15 @@ namespace ZipPla
             var oldProcess = waitingProcess;
             waitingProcess = null;
             oldProcess?.Dispose();
-            waitingProcess = Process.Start(psi);
+            PrepareLookAheadProcess_Starting = true;
+            try
+            {
+                waitingProcess = Process.Start(psi);
+            }
+            finally
+            {
+                PrepareLookAheadProcess_Starting = false;
+            }
             // 本を開いた直後に起動されると、CLR の起動・JIT・フォームの構築（0.3〜0.6 秒の CPU）が開いたばかりのビューアの読み込みと
             // CPU を取り合う。カーソルがカタログの上になければ低い優先度で起動しておく（S2。カタログに戻れば globalMouseEnter で通常に戻る）
             if (!CursorIsOnControlField) setWaitingProcessPriority(ProcessPriorityClass.BelowNormal);
