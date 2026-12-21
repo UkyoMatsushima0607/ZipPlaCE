@@ -37,7 +37,9 @@ using System.Runtime.InteropServices;
 
 static class ZipPlaAssembly
 {
-    public const string Version = "1.7.2.9";
+    // ZipPla CE: GitHub のリリースのタグ（v1.8.0 など）と同じ番号にする。起動時の更新チェック（UpdateCheck.isNewerThanThis）は
+    // この番号とタグを比べる。v1.0.2〜v1.0.7 のリリースは元の作者の 1.7.2.9 のままだったので、それより大きい 1.8.0 から始める
+    public const string Version = "1.8.0.0";
     public const string BetaString = null;
     //public const string BetaString = "beta";
 }
