@@ -786,10 +786,13 @@ namespace ZipPla
 
         private void setWaitingProcessPriority(ProcessPriorityClass priority)
         {
-            if (waitingProcess == null || waitingProcess.HasExited) return;
+            var p = waitingProcess;
+            if (p == null) return;
             try
             {
-                waitingProcess.PriorityClass = priority;
+                // HasExited も try の中で読む（破棄済み・終了処理中の Process で例外になってもタイマーから落ちないように）
+                if (p.HasExited) return;
+                p.PriorityClass = priority;
             }
             catch (InvalidEnumArgumentException)
             {
@@ -852,7 +855,12 @@ namespace ZipPla
             psi.Arguments = command + " " + currentIpcGUID + " " + guid;
             // ZipPla CE: 前の待機ビューア（本を開いて表示中になったもの・終了したもの）の Process は使わないので、ハンドルを閉じる（TD-16。
             // 以前は本を開くたびにプロセスのハンドルが 1 つずつ残り、ファイナライザまで解放されなかった）。Dispose してもプロセスは終わらない
-            waitingProcess?.Dispose();
+            // 破棄する前にフィールドを空にする。Process.Start（ShellExecuteEx）は UI スレッドでメッセージを処理することがあり、
+            // その間に tmWatchIpc_Tick などが破棄済みの Process の HasExited を読んで ObjectDisposedException になっていた。
+            // Process.Start が例外を出した場合も、破棄済みの Process が残らないようにする
+            var oldProcess = waitingProcess;
+            waitingProcess = null;
+            oldProcess?.Dispose();
             waitingProcess = Process.Start(psi);
             // 本を開いた直後に起動されると、CLR の起動・JIT・フォームの構築（0.3〜0.6 秒の CPU）が開いたばかりのビューアの読み込みと
             // CPU を取り合う。カーソルがカタログの上になければ低い優先度で起動しておく（S2。カタログに戻れば globalMouseEnter で通常に戻る）
